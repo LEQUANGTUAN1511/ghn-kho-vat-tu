@@ -24,7 +24,7 @@ window.NAV_GROUPS = [
   { id: 'cc', title: 'CCDC – Tuổi thọ (GĐ3)' },
   { id: 'cv', title: 'Công việc hàng ngày (GĐ4)' },
   { id: 'tb', title: 'Thiết bị (GĐ5)' },
-  { id: 'kh', title: 'Định mức & Kế hoạch (GĐ6)' },
+  { id: 'kh', title: 'Kế hoạch (GĐ6)' },
   { id: 'ev', title: 'Event (GĐ7)' },
   { id: 'other', title: 'Khác' }          // chỉ hiện khi Sheet có thêm tab mới chưa khai báo
 ];
@@ -76,11 +76,12 @@ window.SCHEMA = {
   KIEM_KE: { title: 'Kiểm kê định kỳ', icon: 'check', group: 'nx', type: 'table', headerRow: 4, dataStart: 5, khoCol: 'C', lookup: { D: 'NVL' }, addRow: true, addCol: true, newestFirst: true },
 
   // CCDC – Tuổi thọ (GĐ3)
-  TAI_SAN_CCDC: { title: 'Sổ tài sản CCDC', icon: 'tag', group: 'cc', type: 'table', headerRow: 4, dataStart: 5, khoCol: 'D', lookup: { B: 'CCDC' }, addRow: true, addCol: true },
-  HU_HONG: { title: 'Nhật ký hư hỏng', icon: 'alert', group: 'cc', type: 'table', headerRow: 4, dataStart: 5, khoCol: 'E', lookup: { F: 'CCDC' }, addRow: true, addCol: true, newestFirst: true },
-  BC_HU_HONG: { title: 'Báo cáo hư hỏng', icon: 'chart', group: 'cc', type: 'table', headerRow: 9, dataStart: 10, cols: 'A:G',
+  // Sổ tài sản + Nhật ký hư hỏng + Báo cáo hư hỏng gộp thành 1 mục menu (tabs: các trang con hiện thành thanh tab phía trên)
+  TAI_SAN_CCDC: { title: 'Sổ tài sản CCDC', navTitle: 'Sổ CCDC & hư hỏng', tabs: ['TAI_SAN_CCDC', 'HU_HONG', 'BC_HU_HONG'], icon: 'tag', group: 'cc', type: 'table', headerRow: 4, dataStart: 5, khoCol: 'D', lookup: { B: 'CCDC' }, addRow: true, addCol: true },
+  HU_HONG: { title: 'Nhật ký hư hỏng', icon: 'alert', group: 'hidden', tabOf: 'TAI_SAN_CCDC', type: 'table', headerRow: 4, dataStart: 5, khoCol: 'E', lookup: { F: 'CCDC' }, addRow: true, addCol: true, newestFirst: true },
+  BC_HU_HONG: { title: 'Báo cáo hư hỏng', icon: 'chart', group: 'hidden', tabOf: 'TAI_SAN_CCDC', type: 'table', headerRow: 9, dataStart: 10, cols: 'A:G',
     params: ['B3', 'B4', 'B5', 'B6', 'B7'], paramKho: 'B3', side: [{ title: 'Theo nguyên nhân', from: 'I', to: 'L', headerRow: 9 }] },
-  THANH_LY: { title: 'Thanh lý CCDC theo quý', icon: 'trash', group: 'cc', type: 'table', headerRow: 4, dataStart: 5, cols: 'A:L', khoCol: 'C', lookup: { D: 'CCDC' }, addRow: true,
+  THANH_LY: { title: 'Thanh lý CCDC', icon: 'trash', group: 'cc', type: 'table', headerRow: 4, dataStart: 5, cols: 'A:L', khoCol: 'C', lookup: { D: 'CCDC' }, addRow: true,
     side: [{ title: 'Tổng hợp theo quý', from: 'N', to: 'P', headerRow: 4 }] },
 
   // Công việc hàng ngày (GĐ4)
@@ -104,7 +105,8 @@ window.SCHEMA = {
     people: { msnv: 'F', name: 'G' }, always: true, after: 'CAP_PHAT_PDA' },
 
   // Định mức & Kế hoạch (GĐ6)
-  DINH_MUC: { title: 'Định mức Min / Max', icon: 'gauge', group: 'kh', type: 'table', headerRow: 4, dataStart: 5,
+  DINH_MUC: { title: 'Định mức Min / Max', icon: 'gauge', group: 'hidden',   // bỏ khỏi menu (vẫn giữ tab trên Sheet)
+    type: 'table', headerRow: 4, dataStart: 5,
     khoGroups: { HCM20: ['C', 'D'], ST: ['E', 'F'], TK: ['G', 'H'] } },
   KH_NVL_THANG: { title: 'Kế hoạch NVL theo tháng', icon: 'cart', group: 'kh', type: 'table', headerRow: 9, dataStart: 10,
     params: ['B3', 'B4', 'B5', 'B6', 'B7'], summary: ['F3', 'F4'], paramKho: 'B3', onlyNonZero: 'K' },

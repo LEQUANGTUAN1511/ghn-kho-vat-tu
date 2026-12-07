@@ -116,6 +116,16 @@ git add . && git commit -m "Cập nhật" && git push
 
 ---
 
+## Bản cập nhật V9 (08/12/2026) – chỉ đổi giao diện menu
+
+**Cách cập nhật:** tải lên GitHub `assets/js/app.js`, `assets/js/config.js`, `assets/css/style.css`, `README.md`. **Không cần** sửa Apps Script hay Google Sheet.
+
+| Mục | Thay đổi |
+|---|---|
+| **Menu thu gọn** | Các nhóm menu thu gọn sẵn, bấm tên nhóm để mở / đóng (web nhớ nhóm bạn đã mở). Nhóm chứa trang đang xem luôn mở. Nhóm đang đóng vẫn hiện số cảnh báo cạnh tên nhóm. |
+| **CCDC – Tuổi thọ** | Gộp *Sổ tài sản CCDC*, *Nhật ký hư hỏng*, *Báo cáo hư hỏng* thành 1 mục **Sổ CCDC & hư hỏng** – chuyển qua lại bằng 3 tab phía trên trang. *Thanh lý CCDC theo quý* đổi tên thành **Thanh lý CCDC**. |
+| **Kế hoạch (GĐ6)** | Bỏ mục *Định mức Min / Max* khỏi menu (tab `DINH_MUC` vẫn giữ trên Google Sheet để tính “Cần đặt”). Nhóm đổi tên thành *Kế hoạch (GĐ6)*. |
+
 ## Bản cập nhật V8 (26/11/2026)
 
 **Cách cập nhật (làm 1 lần):**

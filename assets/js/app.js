@@ -516,45 +516,76 @@
   document.addEventListener('focusout', () => setTimeout(() => { if (state.pendingRender && !renderBlocked()) rerender(); }, 400));
 
   /* ------------------------------------------------------------------ layout */
+  /** Menu chia nhóm, mỗi nhóm thu gọn / mở rộng khi bấm tiêu đề (nhớ trên máy).
+   *  Nhóm chứa trang đang xem luôn mở. Nhóm thu gọn vẫn hiện tổng số cảnh báo ở tiêu đề. */
   function buildNav() {
     const cur = location.hash || '#/tong-quan';
-    const a = (href, ic, label, extra = '') => `<a class="nav-item${cur === href ? ' active' : ''}" href="${href}">${ic}<span>${esc(label)}</span>${extra}</a>`;
-    let h = a('#/tong-quan', icon('grid'), 'Tổng quan');
-    h += '<div class="nav-sec">Theo dõi từng kho</div>';
-    KHO.forEach(k => {
-      const m = state.data ? quickAlerts(k.code) : 0;
-      h += a('#/kho/' + k.code, `<i class="dot" style="background:${k.color}"></i>`, k.name, m ? `<span class="cnt" title="Cảnh báo">${m}</span>` : '');
-    });
-    const order = sheetOrder();
+    const curSheet = (/^#\/sheet\/(.+)$/.exec(decodeURIComponent(cur)) || [])[1];
+    const activeHref = curSheet && schemaOf(curSheet).tabOf ? '#/sheet/' + encodeURIComponent(schemaOf(curSheet).tabOf) : cur;
+    const a = (href, ic, label, extra = '') => `<a class="nav-item${activeHref === href ? ' active' : ''}" href="${href}">${ic}<span>${esc(label)}</span>${extra}</a>`;
+    const badge = (m, title) => m ? `<span class="cnt" title="${esc(title)}">${m}</span>` : '';
+    const open = new Set(LS.get('navOpen', []));
+    const secs = [];
+    const sec = (id, title) => { const x = { id, title, html: '', alerts: 0, active: false }; secs.push(x); return x; };
+    const add = (x, href, ic, label, m = 0, mTitle = '') => { x.html += a(href, ic, label, badge(m, mTitle)); x.alerts += m; if (activeHref === href) x.active = true; };
+    const s0 = sec('kho', 'Theo dõi từng kho');
+    KHO.forEach(k => add(s0, '#/kho/' + k.code, `<i class="dot" style="background:${k.color}"></i>`, k.name, state.data ? quickAlerts(k.code) : 0, 'Cảnh báo'));
+    const order = sheetOrder(), kk = state.kho === 'ALL' ? null : state.kho;
     window.NAV_GROUPS.forEach(g => {
       const items = order.filter(n => schemaOf(n).group === g.id);
       const extras = (window.NAV_EXTRA || {})[g.id] || [];
       if (!items.length && !extras.length) return;
-      h += `<div class="nav-sec">${esc(g.title)}</div>`;
-      const kk = state.kho === 'ALL' ? null : state.kho;
-      const extraAfter = n => extras.filter(x => x.after === n).forEach(x => { h += a(x.href, icon(x.icon), x.title); });
+      const x = sec(g.id, g.title);
+      const extraAfter = n => extras.filter(e => e.after === n).forEach(e => add(x, e.href, icon(e.icon), e.title));
       items.forEach(n => {
         const sc = schemaOf(n);
-        let extra = '';
-        if (sc.type === 'task' && state.data) { const c = taskCounts(kk); const m = c.overdue + c.today; if (m) extra = `<span class="cnt" title="Quá hạn + đến hạn hôm nay">${m}</span>`; }
-        if (sc.type === 'dv' && state.data) { const c = dvCounts(kk); const m = c.late + c.wait; if (m) extra = `<span class="cnt" title="Quá hạn timeline + chờ duyệt">${m}</span>`; }
-        if (sc.type === 'gloves' && state.data && sh(n)) { const m = glovePeople(gloveRows(), kk).filter(p => p.status === 'due').length; if (m) extra = `<span class="cnt" title="Quá 3 tuần chưa đổi găng">${m}</span>`; }
-        if (sc.loan && state.data) { const m = loanCounts(LOANS[sc.loan], kk).late; if (m) extra = `<span class="cnt" title="Quá hạn trả">${m}</span>`; }
-        h += a('#/sheet/' + encodeURIComponent(n), icon(sc.icon), sc.title, extra);
+        let m = 0, t = '';
+        if (state.data) {
+          if (sc.type === 'task') { const c = taskCounts(kk); m = c.overdue + c.today; t = 'Quá hạn + đến hạn hôm nay'; }
+          else if (sc.type === 'dv') { const c = dvCounts(kk); m = c.late + c.wait; t = 'Quá hạn timeline + chờ duyệt'; }
+          else if (sc.type === 'gloves' && sh(n)) { m = glovePeople(gloveRows(), kk).filter(p => p.status === 'due').length; t = 'Quá 3 tuần chưa đổi găng'; }
+          else if (sc.loan) { m = loanCounts(LOANS[sc.loan], kk).late; t = 'Quá hạn trả'; }
+        }
+        add(x, '#/sheet/' + encodeURIComponent(n), icon(sc.icon), sc.navTitle || sc.title, m, t);
         extraAfter(n);
       });
-      extras.filter(x => !x.after || !items.includes(x.after)).forEach(x => { h += a(x.href, icon(x.icon), x.title); });
+      extras.filter(e => !e.after || !items.includes(e.after)).forEach(e => add(x, e.href, icon(e.icon), e.title));
     });
-    h += '<div class="nav-sec">Hệ thống</div>';
-    h += a('#/hinh-anh', icon('image'), 'Thư viện hình ảnh', state.images.length ? `<span class="cnt" style="background:#2b6f68">${state.images.length}</span>` : '');
-    h += a('#/nhat-ky', icon('history'), 'Nhật ký thay đổi');
-    h += a('#/phan-quyen', icon('lock'), 'Phân quyền truy cập');
-    h += a('#/cai-dat', icon('gear'), 'Cài đặt & Sao lưu');
+    const sys = sec('sys', 'Hệ thống');
+    sys.html += a('#/hinh-anh', icon('image'), 'Thư viện hình ảnh', state.images.length ? `<span class="cnt" style="background:#2b6f68">${state.images.length}</span>` : '');
+    ['#/hinh-anh', '#/nhat-ky', '#/phan-quyen', '#/cai-dat'].forEach(hh => { if (activeHref === hh) sys.active = true; });
+    sys.html += a('#/nhat-ky', icon('history'), 'Nhật ký thay đổi');
+    sys.html += a('#/phan-quyen', icon('lock'), 'Phân quyền truy cập');
+    sys.html += a('#/cai-dat', icon('gear'), 'Cài đặt & Sao lưu');
+    let h = a('#/tong-quan', icon('grid'), 'Tổng quan');
+    secs.forEach(x => {
+      const isOpen = open.has(x.id) || x.active;
+      h += `<div class="nav-grp${isOpen ? ' open' : ''}" data-sec="${esc(x.id)}">
+        <button type="button" class="nav-sec nav-toggle" aria-expanded="${isOpen}"><span>${esc(x.title)}</span>${!isOpen && x.alerts ? `<span class="cnt" title="Có cảnh báo trong nhóm">${x.alerts}</span>` : ''}<i class="chev" aria-hidden="true"></i></button>
+        <div class="nav-items">${x.html}</div></div>`;
+    });
     const sb = $('#sidebar'), sy = sb ? sb.scrollTop : 0;
     $('#nav').innerHTML = h;
     if (sb) sb.scrollTop = sy;   // đồng bộ ngầm không làm menu nhảy về đầu
+    $$('#nav .nav-toggle').forEach(btn => btn.onclick = () => {
+      const grp = btn.parentNode, id = grp.dataset.sec, set = new Set(LS.get('navOpen', []));
+      const willOpen = !grp.classList.contains('open');
+      if (willOpen) set.add(id); else set.delete(id);
+      LS.set('navOpen', [...set]);
+      buildNav();
+    });
   }
 
+  /** Trang gộp (VD Sổ tài sản + Nhật ký hư hỏng + Báo cáo hư hỏng): thanh tab phía trên để chuyển qua lại */
+  function sheetTabsBar(view, name) {
+    const sc = schemaOf(name), parent = sc.tabOf || (sc.tabs ? name : null); if (!parent) return;
+    const tabs = schemaOf(parent).tabs || []; if (tabs.length < 2) return;
+    const bar = document.createElement('div');
+    bar.className = 'page-tabs';
+    bar.innerHTML = tabs.filter(n => sh(n)).map(n => `<a class="ptab${n === name ? ' active' : ''}" href="#/sheet/${encodeURIComponent(n)}">${icon(schemaOf(n).icon)}<span>${esc(schemaOf(n).title)}</span></a>`).join('');
+    view.prepend(bar);
+    setCrumb(schemaOf(parent).navTitle || schemaOf(parent).title, schemaOf(name).title);
+  }
   function updateBanner() {
     const b = $('#banner');
     if (!state.apiUrl) {
@@ -583,7 +614,7 @@
     if (!state.data) { view.innerHTML = '<div class="empty">Đang tải…</div>'; return; }
     let m;
     if ((m = /^#\/kho\/(.+)$/.exec(h))) { renderKho(view, m[1]); loanAlerts(view, m[1]); gloveAlert(view, m[1]); dvAlert(view, m[1]); taskAlert(view, m[1]); }
-    else if ((m = /^#\/sheet\/(.+)$/.exec(h))) renderSheet(view, m[1]);
+    else if ((m = /^#\/sheet\/(.+)$/.exec(h))) { renderSheet(view, m[1]); sheetTabsBar(view, m[1]); }
     else if (h === '#/hinh-anh') renderGallery(view);
     else if (h === '#/nhat-ky') renderLog(view);
     else if (h === '#/cai-dat') renderSettings(view);
@@ -781,7 +812,7 @@
       options: { maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'right' } } } });
   }
   function needList(need) {
-    if (!need.length) return '<div class="empty">Không có mã nào dưới mức Min 🎉<br><small>(Lưu ý: mã chưa đặt định mức sẽ không được cảnh báo – nhập Min/Max ở tab Định mức)</small></div>';
+    if (!need.length) return '<div class="empty">Không có mã nào dưới mức Min 🎉<br><small>(Lưu ý: mã chưa đặt định mức sẽ không được cảnh báo – Min/Max nhập trực tiếp trên Google Sheet, tab DINH_MUC)</small></div>';
     return '<ul class="list">' + need.slice(0, 12).map(x => `<li><span class="chip" style="background:${khoInfo(x.kho).color};color:#fff;border:0">${x.kho}</span><div class="grow"><div class="t">${esc(x.name)}</div><div class="s">${esc(x.code)} · tồn ${fmt(x.ton)} / min ${fmt(x.min)} ${esc(x.unit)}</div></div><span class="chip red">CẦN ĐẶT</span></li>`).join('') + (need.length > 12 ? `<li class="muted">… và ${need.length - 12} mã khác</li>` : '') + '</ul>';
   }
   function alertList(M) {
@@ -793,7 +824,6 @@
     if (M.ccdcCheck) items.push(['amber', `${M.ccdcCheck} dòng tài sản quá hạn / chưa kiểm tra`, '#/sheet/TAI_SAN_CCDC']);
     if (M.pdaBad) items.push(['red', `${M.pdaBad} máy PDA đang hư / chờ sửa`, '#/sheet/THONG_KE_PDA']);
     if (M.tlPending) items.push(['amber', `${M.tlPending} CCDC đang chờ thanh lý`, '#/sheet/THANH_LY']);
-    if (M.status['Chưa đặt ĐM']) items.push(['blue', `${M.status['Chưa đặt ĐM']} mã × kho chưa đặt định mức Min/Max`, '#/sheet/DINH_MUC']);
     if (M.nextEvent) items.push(['brand', `${M.nextEvent.name}: còn ${M.nextEvent.days} ngày (${dmy(isoOf(M.nextEvent.d))})`, '#/sheet/LICH_EVENT']);
     if (!items.length) return '<div class="empty">Không có cảnh báo.</div>';
     return '<ul class="list">' + items.map(([c, t, href]) => `<li><span class="chip ${c}">●</span><div class="grow"><div class="t" style="white-space:normal">${esc(t)}</div></div><a class="btn sm" href="${href}">Xem</a></li>`).join('') + '</ul>';
@@ -867,7 +897,7 @@
       <div class="grid g2 mt">
         <div class="card"><div class="card-h"><h3>Cảnh báo & việc cần làm</h3></div>${alertList(M)}</div>
         <div class="card"><div class="card-h"><h3>Mở nhanh sổ của kho ${code}</h3></div><div class="card-b" style="display:flex;gap:8px;flex-wrap:wrap">
-          ${['SO_NHAP_XUAT', 'TON_KHO', 'DINH_MUC', 'KIEM_KE', 'KH_NVL_THANG', 'KH_CCDC_QUY', 'TAI_SAN_CCDC', 'HU_HONG', 'THANH_LY', 'THONG_KE_PDA', k.cal].filter(sh).map(n => `<a class="btn" data-go="${go(n)}">${icon(schemaOf(n).icon).replace('<svg', '<svg width="15" height="15"')} ${esc(schemaOf(n).title)}</a>`).join('')}
+          ${['SO_NHAP_XUAT', 'TON_KHO', 'KIEM_KE', 'KH_NVL_THANG', 'KH_CCDC_QUY', 'TAI_SAN_CCDC', 'HU_HONG', 'THANH_LY', 'THONG_KE_PDA', k.cal].filter(sh).map(n => `<a class="btn" data-go="${go(n)}">${icon(schemaOf(n).icon).replace('<svg', '<svg width="15" height="15"')} ${esc(schemaOf(n).title)}</a>`).join('')}
         </div></div>
       </div>`;
     bindGo(view);
@@ -4063,7 +4093,7 @@
 
       <section class="card mt" id="g-man-hinh"><div class="card-h"><h3>3. Bố cục màn hình</h3></div><div class="card-b">
         <ul class="bul">
-          <li><b>Menu trái</b> theo thứ tự công việc: Tổng quan → Theo dõi từng kho → Dành cho Quản lý → Danh mục (GĐ1) → Nhập – Xuất – Tồn (GĐ2) → CCDC – Tuổi thọ (GĐ3) → Công việc hàng ngày (GĐ4) → Thiết bị (GĐ5) → Định mức & Kế hoạch (GĐ6) → Event (GĐ7) → Hệ thống. Số đỏ cạnh mục = việc cần xử lý (quá hạn, chờ duyệt…).</li>
+          <li><b>Menu trái</b> theo thứ tự công việc: Tổng quan → Theo dõi từng kho → Dành cho Quản lý → Danh mục (GĐ1) → Nhập – Xuất – Tồn (GĐ2) → CCDC – Tuổi thọ (GĐ3) → Công việc hàng ngày (GĐ4) → Thiết bị (GĐ5) → Kế hoạch (GĐ6) → Event (GĐ7) → Hệ thống. Mỗi nhóm thu gọn sẵn – bấm tên nhóm để mở / đóng (web nhớ nhóm bạn mở; nhóm của trang đang xem luôn mở). Số đỏ cạnh mục / cạnh tên nhóm = việc cần xử lý (quá hạn, chờ duyệt…).</li>
           <li><b>Thanh trên:</b> chọn kho · vai trò · trạng thái đồng bộ (chấm xanh = đã đồng bộ) · ⟳ tải lại ngay · ◐ đổi giao diện sáng / tối.</li>
           <li><b>Dải cảnh báo</b> ở Tổng quan và trang kho: task quá hạn, dịch vụ chờ duyệt / quá hạn, PDA – nón / áo chưa trả.</li>
         </ul>
@@ -4106,8 +4136,8 @@
         </dl>
         <h4>CCDC – Tuổi thọ (GĐ3)</h4>
         <dl>
-          <dt>Sổ tài sản CCDC</dt><dd>Ghi CCDC cấp cho vị trí / người dùng; web cảnh báo hết tuổi thọ và đến hạn kiểm tra.</dd>
-          <dt>Hư hỏng · Thanh lý</dt><dd>Ghi nhật ký hư hỏng (kèm ảnh); báo cáo hư hỏng theo kỳ; đề xuất thanh lý theo quý.</dd>
+          <dt>Sổ CCDC & hư hỏng</dt><dd>1 mục gồm 3 tab phía trên trang: <b>Sổ tài sản CCDC</b> (CCDC cấp cho vị trí / người dùng; cảnh báo hết tuổi thọ, đến hạn kiểm tra) · <b>Nhật ký hư hỏng</b> (kèm ảnh) · <b>Báo cáo hư hỏng</b> theo tuần / tháng / quý.</dd>
+          <dt>Thanh lý CCDC</dt><dd>Đề xuất và theo dõi thanh lý CCDC (bảng tổng hợp theo quý bên dưới).</dd>
         </dl>
         <h4>Công việc hàng ngày (GĐ4)</h4>
         <dl>
@@ -4123,9 +4153,8 @@
           <dt>Báo cáo PDA</dt><dd>Tổng hợp từng kho: tổng máy đang quản lý, hoạt động tốt theo model, hư hỏng (mô tả, ngày hư, dự kiến sửa xong – trễ hạn tô đỏ), chờ sửa / đang bảo hành, chờ thanh lý, cấp phát trong ngày. “Sao chép báo cáo” tạo nội dung sẵn để gửi nhóm.</dd>
           <dt>Thanh lý PDA</dt><dd>Cuối trang Báo cáo PDA: tab <b>Máy hư – đề xuất thanh lý</b> → bấm “Đề xuất thanh lý” (máy chuyển CHỜ THANH LÝ) → khi đã bàn giao bấm “Đã thanh lý” (máy không còn tính vào tổng). “Sao chép danh mục” để gửi phê duyệt.</dd>
         </dl>
-        <h4>Định mức & Kế hoạch (GĐ6) · Event (GĐ7)</h4>
+        <h4>Kế hoạch (GĐ6) · Event (GĐ7)</h4>
         <dl>
-          <dt>Định mức Min / Max</dt><dd>Nhập Min / Max từng kho; có gợi ý theo xuất trung bình 3 tháng. Tồn dưới Min → trạng thái “CẦN ĐẶT”.</dd>
           <dt>Kế hoạch NVL / CCDC</dt><dd>Chọn kho, tháng / quý, hệ số event ở phần tham số → ra số lượng cần đặt, ngân sách, hạn đặt chậm nhất.</dd>
           <dt>Event</dt><dd>Lịch event và các mốc chuẩn bị; checklist từng việc, cảnh báo việc trễ.</dd>
         </dl>

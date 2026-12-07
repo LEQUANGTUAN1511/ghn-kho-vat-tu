@@ -554,3 +554,19 @@ html.no-approve .need-approve { display: none !important; }
 .gt-opt.red b { color: var(--red); }
 .gt-charge { font-size: 13px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; color: var(--red); }
 .gt-charge[hidden] { display: none; }
+
+/* ---------- V9: menu thu gọn theo nhóm · thanh tab trang gộp ---------- */
+.nav-grp { margin-top: 6px; }
+.nav-toggle { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 4px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; text-align: left; font-family: inherit; }
+.nav-toggle:hover { background: rgba(255,255,255,.05); color: #cfe6e3; }
+.nav-toggle span:first-child { flex: 1; }
+.nav-toggle .cnt { font-size: 10.5px; background: var(--red); color: #fff; padding: 0 6px; border-radius: 99px; letter-spacing: 0; line-height: 16px; }
+.nav-toggle .chev { width: 7px; height: 7px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(-45deg); transition: transform .15s; margin-right: 3px; }
+.nav-grp.open .nav-toggle .chev { transform: rotate(45deg); }
+.nav-grp .nav-items { display: none; }
+.nav-grp.open .nav-items { display: block; }
+.page-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.page-tabs .ptab { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 13.5px; font-weight: 500; }
+.page-tabs .ptab svg { width: 16px; height: 16px; opacity: .8; }
+.page-tabs .ptab:hover { border-color: var(--brand); }
+.page-tabs .ptab.active { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; }
