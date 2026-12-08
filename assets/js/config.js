@@ -103,20 +103,24 @@ window.SCHEMA = {
     people: { msnv: 'F', name: 'G' }, loan: 'PDA', type: 'pdaloan', always: true, after: 'THONG_KE_PDA' },
   NHAP_PDA: { title: 'Nhật ký nhập máy PDA', icon: 'history', group: 'tb', type: 'table', headerRow: 4, dataStart: 5, khoCol: 'D', addRow: true, newestFirst: true,
     people: { msnv: 'F', name: 'G' }, always: true, after: 'CAP_PHAT_PDA' },
+  // Định mức số máy PDA cần có (kho × model) – sửa ở Thống kê PDA → tab Cần đặt
+  DM_PDA: { title: 'Định mức PDA', icon: 'phone', group: 'hidden', type: 'table', headerRow: 4, dataStart: 5, khoCol: 'A', addRow: true, always: true, after: 'NHAP_PDA' },
 
   // Định mức & Kế hoạch (GĐ6)
   DINH_MUC: { title: 'Định mức Min / Max', icon: 'gauge', group: 'hidden',   // bỏ khỏi menu (vẫn giữ tab trên Sheet)
     type: 'table', headerRow: 4, dataStart: 5,
     khoGroups: { HCM20: ['C', 'D'], ST: ['E', 'F'], TK: ['G', 'H'] } },
-  KH_NVL_THANG: { title: 'Kế hoạch NVL theo tháng', icon: 'cart', group: 'kh', type: 'table', headerRow: 9, dataStart: 10,
+  KH_NVL_THANG: { title: 'Kế hoạch NVL theo tháng', icon: 'cart', group: 'kh', type: 'table', headerRow: 9, dataStart: 10, moveAfter: { K: 'C' }, editCols: ['K'], numFilter: true,
     params: ['B3', 'B4', 'B5', 'B6', 'B7'], summary: ['F3', 'F4'], paramKho: 'B3', onlyNonZero: 'K' },
-  KH_CCDC_QUY: { title: 'Kế hoạch CCDC theo quý', icon: 'cart', group: 'kh', type: 'table', headerRow: 9, dataStart: 10,
+  KH_CCDC_QUY: { title: 'Kế hoạch CCDC theo quý', icon: 'cart', group: 'kh', type: 'table', headerRow: 9, dataStart: 10, moveAfter: { J: 'C' }, editCols: ['J'], numFilter: true,
     params: ['B3', 'B4', 'B5', 'B6', 'B7'], summary: ['G3'], paramKho: 'B3' },
 
   // Event (GĐ7)
   LICH_EVENT: { title: 'Lịch Event & mốc chuẩn bị', icon: 'calendar', group: 'ev', type: 'table', headerRow: 4, dataStart: 5, addRow: true, addCol: true },
   CHECKLIST_EVENT: { title: 'Checklist chuẩn bị Event', icon: 'list', group: 'ev', type: 'table', headerRow: 7, dataStart: 8,
-    params: ['B3', 'B4'], summary: ['B5', 'C5'], paramList: { B3: { sheet: 'LICH_EVENT', col: 'A', from: 5 } }, addRow: true }
+    params: ['B3', 'B4'], summary: ['B5', 'C5'], paramList: { B3: { sheet: 'LICH_EVENT', col: 'A', from: 5 } }, addRow: true },
+  // CCDC đảm bảo cho Event: nhu cầu / đáp ứng theo tồn cuối CCDC, Hiện / Ẩn từng mã
+  EV_CCDC: { title: 'CCDC đảm bảo', icon: 'tool', group: 'ev', type: 'evccdc', headerRow: 4, dataStart: 5, khoCol: 'B', addRow: true, always: true, after: 'CHECKLIST_EVENT' },
 };
 
 /* Cấu trúc chung các tab lịch công việc */
@@ -186,5 +190,17 @@ window.AUTO_LOCAL = {
     sub: 'Mỗi dòng 1 giao dịch: Cấp lần đầu · Đổi mới · Nhập kho · Kiểm kê. Tab được tạo trên Sheet khi chạy setupV8 (hoặc lần ghi đầu tiên).',
     headers: ['Ngày', 'Kho', 'Loại giao dịch', 'MSNV', 'Họ tên', 'Bộ phận', 'Vị trí', 'Số lượng (đôi)', 'Găng cũ', 'Đơn giá (VNĐ)', 'Truy thu (VNĐ)', 'Ghi chú', 'Người thực hiện'],
     dv: { B: ['HCM20', 'ST', 'TK'], C: ['Cấp lần đầu', 'Đổi mới', 'Nhập kho', 'Kiểm kê'], F: BO_PHAN, I: ['Có', 'Không'] }
+  },
+  DM_PDA: {
+    title: 'ĐỊNH MỨC PDA (SỐ MÁY CẦN CÓ)',
+    sub: 'Mỗi dòng 1 kho × 1 model. Cần đặt = Số máy cần có − số máy TỐT. Tab được tạo trên Sheet khi chạy setupV10 (hoặc lưu số đầu tiên).',
+    headers: ['Kho', 'Tên thiết bị (model)', 'Số máy cần có', 'Ghi chú', 'Cập nhật lần cuối'],
+    dv: { A: ['HCM20', 'ST', 'TK'] }
+  },
+  EV_CCDC: {
+    title: 'CCDC ĐẢM BẢO CHO EVENT',
+    sub: 'Mỗi dòng 1 event × 1 kho × 1 mã CCDC. Tab được tạo trên Sheet khi chạy setupV10 (hoặc lưu dòng đầu tiên).',
+    headers: ['Event', 'Kho', 'Mã CCDC', 'Tên CCDC', 'Nhu cầu sử dụng', 'Dự phòng', 'Ghi chú', 'Hiển thị', 'Cập nhật lần cuối'],
+    dv: { B: ['HCM20', 'ST', 'TK'], H: ['Hiện', 'Ẩn'] }
   }
 };

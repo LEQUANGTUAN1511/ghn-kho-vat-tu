@@ -124,7 +124,9 @@
   const valA = (n, A1) => { const p = ref(A1); return val(n, p.r, p.c); };
   const isF = (n, r, c) => { const s = sh(n); const f = s && s.fm && s.fm[r - 1]; return !!f && f[c - 1] === '1'; };
   const OVERRIDE = { KH_NVL_THANG: ['B4'], KH_CCDC_QUY: ['B4'] };
-  const canEditCell = (n, r, c) => canEdit() && (!isF(n, r, c) || (OVERRIDE[n] || []).includes(colLet(c) + r));
+  // editCols: cột công thức được phép chỉnh tay cả cột (VD CẦN ĐẶT ở Kế hoạch) – để trống = về số tự tính
+  const isEditCol = (n, r, c) => ((window.SCHEMA[n] || {}).editCols || []).includes(colLet(c)) && r >= ((window.SCHEMA[n] || {}).dataStart || 5);
+  const canEditCell = (n, r, c) => canEdit() && (!isF(n, r, c) || (OVERRIDE[n] || []).includes(colLet(c) + r) || isEditCol(n, r, c));
   function colComputed(n, c, start) {
     const s = sh(n); if (!s || !s.fm) return false;
     for (let r = start - 1; r < s.fm.length; r++) if (s.fm[r] && s.fm[r][c - 1] === '1') return true;
@@ -222,8 +224,14 @@
         const g = sc.khoGroups[k], ranges = Array.isArray(g[0]) ? g : [g];   // [từ, đến] hoặc [[từ, đến], …]
         if (ranges.some(([x, y]) => c >= colNum(x) && c <= colNum(y))) kho = k;
       }
-      cols.push({ c, L: colLet(c), h, computed: colComputed(name, c, sc.dataStart), kho });
+      cols.push({ c, L: colLet(c), h, computed: (sc.editCols || []).includes(colLet(c)) ? false : colComputed(name, c, sc.dataStart), kho, editCol: (sc.editCols || []).includes(colLet(c)) });
     }
+    // moveAfter: đổi thứ tự hiển thị trên web (VD CẦN ĐẶT ngay sau ĐVT), Sheet giữ nguyên
+    Object.keys(sc.moveAfter || {}).forEach(L => {
+      const i = cols.findIndex(x => x.L === L); if (i < 0) return;
+      const [col] = cols.splice(i, 1), j = cols.findIndex(x => x.L === sc.moveAfter[L]);
+      cols.splice(j < 0 ? 0 : j + 1, 0, col);
+    });
     const lastCol = cols.length ? Math.max(...cols.map(x => x.c)) : c2;
     return { ...sc, name, cols, lastCol };
   }
@@ -522,7 +530,7 @@
     const cur = location.hash || '#/tong-quan';
     const curSheet = (/^#\/sheet\/(.+)$/.exec(decodeURIComponent(cur)) || [])[1];
     const activeHref = curSheet && schemaOf(curSheet).tabOf ? '#/sheet/' + encodeURIComponent(schemaOf(curSheet).tabOf) : cur;
-    const a = (href, ic, label, extra = '') => `<a class="nav-item${activeHref === href ? ' active' : ''}" href="${href}">${ic}<span>${esc(label)}</span>${extra}</a>`;
+    const a = (href, ic, label, extra = '') => `<a class="nav-item${activeHref === href ? ' active' : ''}" href="${href}" title="${esc(label)}">${ic}<span>${esc(label)}</span>${extra}</a>`;
     const badge = (m, title) => m ? `<span class="cnt" title="${esc(title)}">${m}</span>` : '';
     const open = new Set(LS.get('navOpen', []));
     const secs = [];
@@ -637,7 +645,7 @@
     const t0 = today0(), m0 = new Date(t0.getFullYear(), t0.getMonth(), 1);
     const w0 = new Date(t0); w0.setDate(t0.getDate() - ((t0.getDay() + 6) % 7));
     const q0 = new Date(t0.getFullYear(), Math.floor(t0.getMonth() / 3) * 3, 1);
-    const M = { nvl: 0, need: [], status: { 'CẦN ĐẶT': 0, 'OK': 0, 'Dư': 0, 'Chưa đặt ĐM': 0 }, txMonth: 0, txErr: 0, recent: [], series: {}, topOut: {},
+    const M = { nvl: 0, need: [], status: { 'CẦN ĐẶT': 0, 'OK': 0, 'Dư': 0, 'Chưa đặt ĐM': 0 }, statusUse: { 'CẦN ĐẶT': 0, 'OK': 0, 'Dư': 0, 'Chưa đặt ĐM': 0 }, inUse: 0, txMonth: 0, txErr: 0, recent: [], series: {}, topOut: {},
       ccdcUse: 0, ccdcBad: 0, ccdcOver: 0, ccdcSoon: 0, ccdcCheck: 0, ccdcAlerts: [], hwWeek: 0, hwMonth: 0, hwQuarter: 0, tlPending: 0,
       pda: {}, pdaTotal: 0, pdaBad: 0, nextEvent: null, checklistLate: 0, cal: {} };
     // NVL & tồn
@@ -647,6 +655,8 @@
       ks.forEach(kk => {
         const st = String(val('TON_KHO', r, STATUS_COLS[kk]) || '');
         if (st in M.status) M.status[st]++;
+        // Trạng thái tồn kho NVL: chỉ tính mã đang sử dụng (có số tồn)
+        if ((num(val('TON_KHO', r, TONCUOI_COLS[kk])) || 0) > 0) { M.inUse++; if (st in M.statusUse) M.statusUse[st]++; }
         if (st === 'CẦN ĐẶT') M.need.push({ kho: kk, code, name: val('TON_KHO', r, 2), unit: val('TON_KHO', r, 3), ton: val('TON_KHO', r, TONCUOI_COLS[kk]), min: val('TON_KHO', r, TONCUOI_COLS[kk] + 1) });
       });
     }
@@ -791,24 +801,20 @@
           <div class="bar" style="margin-top:8px"><i style="width:${m.cal[x.code] ? Math.round(m.cal[x.code].pct * 100) : 0}%;background:${x.color}"></i></div>
         </div>`).join('')}</div>
       <div class="grid g2 mt">
-        <div class="card"><div class="card-h"><h3>Giao dịch nhập / xuất 6 tháng</h3><span class="sub">số dòng giao dịch theo kho</span></div><div class="card-b"><div class="chart-box"><canvas id="chTx"></canvas></div></div></div>
-        <div class="card"><div class="card-h"><h3>Trạng thái tồn kho NVL</h3><span class="sub">${k === 'ALL' ? 'cả cụm (mã × kho)' : esc(khoInfo(k).name)}</span></div><div class="card-b"><div class="chart-box"><canvas id="chSt"></canvas></div></div></div>
+        <div class="card"><div class="card-h"><h3>Top xuất 30 ngày</h3><span class="sub">theo số lượng${k !== 'ALL' ? ' · ' + esc(k) : ''}</span></div><div class="card-b">${M.top.length ? '<div class="chart-box"><canvas id="chTop"></canvas></div>' : '<div class="empty">Chưa có phiếu xuất trong 30 ngày.</div>'}</div></div>
+        ${stockStatusCard(M, k === 'ALL' ? 'cả cụm (mã × kho)' : khoInfo(k).name, 'chSt', '#/sheet/TON_KHO')}
       </div>
       <div class="grid g2 mt">
+        ${pdaCard(k === 'ALL' ? null : k, '#/sheet/THONG_KE_PDA')}
         <div class="card"><div class="card-h"><h3>Mã cần đặt hàng</h3><span class="chip red">${M.need.length}</span><div class="right"><a class="btn sm" href="#/sheet/KH_NVL_THANG">Kế hoạch đặt NVL →</a></div></div>${needList(M.need)}</div>
-        <div class="card"><div class="card-h"><h3>Cảnh báo & việc cần làm</h3></div>${alertList(M)}</div>
       </div>
-      ${dashboardSheetCard()}`;
+      <div class="card mt"><div class="card-h"><h3>Cảnh báo & việc cần làm</h3></div>${alertList(M)}</div>`;
     bindGo(view);
-    const txSets = per.map(({ x, m }) => ({ label: x.code, data: m.months.map(key => m.series[key].in + m.series[key].out), backgroundColor: x.color, borderRadius: 5, stack: 's' }));
-    chart($('#chTx'), { type: 'bar', data: { labels: M.months.map(monthLabel), datasets: k === 'ALL' ? txSets : [
-      { label: 'Nhập', data: M.months.map(key => M.series[key].in), backgroundColor: '#17a99a', borderRadius: 5 },
-      { label: 'Xuất', data: M.months.map(key => M.series[key].out), backgroundColor: '#f59e0b', borderRadius: 5 }] },
-      options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { x: { stacked: k === 'ALL', grid: { display: false } }, y: { stacked: k === 'ALL', beginAtZero: true } } } });
+    topOutChart($('#chTop'), M, k === 'ALL' ? '#17a99a' : khoInfo(k).color);
     statusDonut($('#chSt'), M);
   }
   function statusDonut(canvas, M) {
-    chart(canvas, { type: 'doughnut', data: { labels: ['CẦN ĐẶT', 'OK', 'Dư', 'Chưa đặt ĐM'], datasets: [{ data: [M.status['CẦN ĐẶT'], M.status.OK, M.status['Dư'], M.status['Chưa đặt ĐM']], backgroundColor: ['#dc3b3b', '#17a99a', '#3b82f6', '#c9d6d4'], borderWidth: 0 }] },
+    chart(canvas, { type: 'doughnut', data: { labels: ['CẦN ĐẶT', 'OK', 'Dư', 'Chưa đặt ĐM'], datasets: [{ data: [M.statusUse['CẦN ĐẶT'], M.statusUse.OK, M.statusUse['Dư'], M.statusUse['Chưa đặt ĐM']], backgroundColor: ['#dc3b3b', '#17a99a', '#3b82f6', '#c9d6d4'], borderWidth: 0 }] },
       options: { maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'right' } } } });
   }
   function needList(need) {
@@ -881,21 +887,18 @@
       </div></section>
       <div class="mt">${kpiGrid(M, code)}</div>
       <div class="grid g2 mt">
-        <div class="card"><div class="card-h"><h3>Nhập / xuất 6 tháng</h3><span class="sub">số dòng giao dịch</span></div><div class="card-b"><div class="chart-box"><canvas id="chK1"></canvas></div></div></div>
-        <div class="card"><div class="card-h"><h3>Top xuất 30 ngày</h3><span class="sub">theo số lượng</span></div><div class="card-b"><div class="chart-box"><canvas id="chK2"></canvas></div></div></div>
+        <div class="card"><div class="card-h"><h3>Top xuất 30 ngày</h3><span class="sub">theo số lượng</span></div><div class="card-b">${M.top.length ? '<div class="chart-box"><canvas id="chK2"></canvas></div>' : '<div class="empty">Chưa có phiếu xuất trong 30 ngày.</div>'}</div></div>
+        ${stockStatusCard(M, k.name, 'chK3', go('TON_KHO'))}
       </div>
       <div class="grid g2 mt">
         <div class="card"><div class="card-h"><h3>Lịch công việc hôm nay</h3><div class="right"><a class="btn sm" href="#/sheet/${k.cal}">Mở lịch tháng</a></div></div>${todayHtml}</div>
-        <div class="card"><div class="card-h"><h3>Thiết bị PDA</h3><div class="right"><a class="btn sm" data-go="${go('THONG_KE_PDA')}">Xem sổ PDA</a></div></div><div class="card-b" style="display:flex;gap:6px;flex-wrap:wrap">${pdaChips}</div>
-          <div class="card-h" style="border-top:1px solid var(--line)"><h3>Trạng thái tồn</h3></div><div class="card-b"><div class="chart-box" style="height:180px"><canvas id="chK3"></canvas></div></div></div>
+        ${pdaCard(code, go('THONG_KE_PDA'))}
       </div>
       <div class="grid g2 mt">
         <div class="card"><div class="card-h"><h3>Mã cần đặt</h3><span class="chip red">${M.need.length}</span><div class="right"><a class="btn sm" data-go="${go('TON_KHO')}">Tồn kho →</a></div></div>${needList(M.need)}</div>
-        <div class="card"><div class="card-h"><h3>Giao dịch gần đây</h3><div class="right"><a class="btn sm" data-go="${go('SO_NHAP_XUAT')}">Sổ nhập xuất →</a></div></div>
-          ${M.recent.length ? '<ul class="list">' + M.recent.map(x => `<li><span class="chip ${/^Nhập|đến$/.test(x.type) ? 'green' : 'amber'}">${esc(x.type)}</span><div class="grow"><div class="t">${esc(x.name || x.code)}</div><div class="s">${x.d ? dmy(isoOf(x.d)) : ''} · ${esc(x.who || '')}</div></div><b>${fmt(x.q)} ${esc(x.unit)}</b></li>`).join('') + '</ul>' : '<div class="empty">Chưa có giao dịch nào cho kho này.</div>'}</div>
+        <div class="card"><div class="card-h"><h3>Cảnh báo & việc cần làm</h3></div>${alertList(M)}</div>
       </div>
       <div class="grid g2 mt">
-        <div class="card"><div class="card-h"><h3>Cảnh báo & việc cần làm</h3></div>${alertList(M)}</div>
         <div class="card"><div class="card-h"><h3>Mở nhanh sổ của kho ${code}</h3></div><div class="card-b" style="display:flex;gap:8px;flex-wrap:wrap">
           ${['SO_NHAP_XUAT', 'TON_KHO', 'KIEM_KE', 'KH_NVL_THANG', 'KH_CCDC_QUY', 'TAI_SAN_CCDC', 'HU_HONG', 'THANH_LY', 'THONG_KE_PDA', k.cal].filter(sh).map(n => `<a class="btn" data-go="${go(n)}">${icon(schemaOf(n).icon).replace('<svg', '<svg width="15" height="15"')} ${esc(schemaOf(n).title)}</a>`).join('')}
         </div></div>
@@ -908,12 +911,7 @@
       def.cols.forEach(col => { if (!col.computed && fieldType(def, col, def.dataStart).t === 'date' && /^ngày$|ngày ghi nhận|ngày cấp/i.test(col.h)) pre[col.c] = isoOf(today0()); });
       openRowDrawer(n, null, pre);
     });
-    chart($('#chK1'), { type: 'bar', data: { labels: M.months.map(monthLabel), datasets: [
-      { label: 'Nhập', data: M.months.map(key => M.series[key].in), backgroundColor: '#17a99a', borderRadius: 5 },
-      { label: 'Xuất', data: M.months.map(key => M.series[key].out), backgroundColor: k.color === '#17a99a' ? '#f59e0b' : k.color, borderRadius: 5 }] },
-      options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true } } } });
-    chart($('#chK2'), { type: 'bar', data: { labels: M.top.map(x => x.name.length > 22 ? x.name.slice(0, 21) + '…' : x.name), datasets: [{ label: 'Số lượng xuất', data: M.top.map(x => x.q), backgroundColor: k.color, borderRadius: 5 }] },
-      options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${c.raw.toLocaleString('vi-VN')} ${M.top[c.dataIndex].unit}` } } }, scales: { y: { grid: { display: false } } } } });
+    topOutChart($('#chK2'), M, k.color);
     statusDonut($('#chK3'), M);
   }
 
@@ -935,6 +933,7 @@
     if (sc.type === 'staff' && !viewState(name).raw) return renderStaff(view, name);
     if (sc.type === 'pdaloan' && !viewState(name).raw) return renderPdaLoan(view, name);
     if (sc.type === 'gloves' && !viewState(name).raw) return renderGloves(view, name);
+    if (sc.type === 'evccdc' && !viewState(name).raw) return renderEvCcdc(view, name);
     if (sc.type === 'report') {
       view.innerHTML = `<div class="card"><div class="card-h"><h3>${esc(val(name, 1, 1))}</h3><span class="sub">${esc(desc)}</span></div>${reportTable(name, sc.headerRow)}</div>`;
       return;
@@ -954,7 +953,7 @@
           ${def.type !== 'calendar' ? filterSelects(def, vs) : ''}
           <div class="right">
             ${def.addRow ? `<button class="btn primary need-edit" id="addRow">＋ Thêm dòng</button>` : ''}
-            ${schemaOf(def.name).type === "stock" ? `<button class="btn" id="stockBack">← Báo cáo tồn kho</button>` : schemaOf(def.name).type === "bhld" ? `<button class="btn" id="stockBack">← Danh sách nón / áo</button>` : schemaOf(def.name).type === "staff" ? `<button class="btn" id="stockBack">← Danh sách nhân viên</button>` : schemaOf(def.name).type === "pdaloan" ? `<button class="btn" id="stockBack">← Cấp phát dạng danh sách</button>` : schemaOf(def.name).type === "gloves" ? `<button class="btn" id="stockBack">← Trang găng tay</button>` : ""}
+            ${schemaOf(def.name).type === "stock" ? `<button class="btn" id="stockBack">← Báo cáo tồn kho</button>` : schemaOf(def.name).type === "bhld" ? `<button class="btn" id="stockBack">← Danh sách nón / áo</button>` : schemaOf(def.name).type === "staff" ? `<button class="btn" id="stockBack">← Danh sách nhân viên</button>` : schemaOf(def.name).type === "pdaloan" ? `<button class="btn" id="stockBack">← Cấp phát dạng danh sách</button>` : schemaOf(def.name).type === "gloves" ? `<button class="btn" id="stockBack">← Trang găng tay</button>` : schemaOf(def.name).type === "evccdc" ? `<button class="btn" id="stockBack">← CCDC đảm bảo</button>` : ""}
             ${name === 'DM_NVL' || name === 'DM_CCDC' ? `<button class="btn need-edit" id="catMgr" title="Đánh dấu mã đang dùng / ngừng dùng">⚙ Đang dùng / Ngừng dùng</button>` : ''}
             ${def.addCol ? `<button class="btn need-edit" id="addCol" title="Bổ sung hạng mục (cột mới) vào bảng">＋ Hạng mục</button>` : ''}
             <button class="btn" id="csv" title="Xuất bảng đang xem ra Excel (CSV)">⭳ Xuất Excel</button>
@@ -967,6 +966,7 @@
     const draw = () => drawTable(def);
     draw();
     $$('[data-stg]', view).forEach(b => b.onclick = () => { vs.stg = b.dataset.stg; vs.page = 1; renderSheet(view, name); });
+    if (name === PDA_DEV && vs.stg === 'need') { const tb = $('[data-stg]', view).closest('.toolbar'); tb.insertAdjacentHTML('afterend', pdaNeedPanel()); bindPdaNeed($('#pdaNeed', view)); }
     $('#q').addEventListener('input', debounce(e => { vs.q = e.target.value; vs.page = 1; draw(); }, 200));
     if ($('#fcol')) {
       $('#fcol').onchange = e => { vs.fcol = e.target.value; vs.fval = ''; vs.page = 1; renderSheet(view, name); };
@@ -994,12 +994,15 @@
     const cand = def.cols.filter(col => {
       const set = new Set(); const s = sh(def.name);
       for (let r = def.dataStart; r <= s.v.length && set.size <= 40; r++) { const v = val(def.name, r, col.c); if (v !== '') set.add(plain(v)); }
-      col._distinct = set; return set.size > 1 && set.size <= 40;
+      col._distinct = set;
+      // numFilter: cột số (Xuất, Nhu cầu, Tồn, CẦN ĐẶT…) luôn lọc được theo > 0 / = 0
+      col._num = !!def.numFilter && set.size > 0 && [...set].every(v => v === '' || !isNaN(Number(v)));
+      return col._num || (set.size > 1 && set.size <= 40);
     });
     if (!cand.length) return '';
     const fc = cand.find(c => c.L === vs.fcol);
     return `<select class="select" id="fcol" title="Lọc theo cột"><option value="">Lọc theo cột…</option>${cand.map(c => `<option value="${c.L}" ${c.L === vs.fcol ? 'selected' : ''}>${esc(c.h)}</option>`).join('')}</select>
-      ${fc ? `<select class="select" id="fval"><option value="">— Tất cả —</option>${[...fc._distinct].sort().map(v => `<option ${v === vs.fval ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>` : ''}`;
+      ${fc ? `<select class="select" id="fval"><option value="">— Tất cả —</option>${(fc._num ? ['> 0', '= 0', ...(fc.editCol ? ['✎ chỉnh tay'] : [])] : [...fc._distinct].sort()).map(v => `<option ${v === vs.fval ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>` : ''}`;
   }
 
   function visibleCols(def) {
@@ -1011,8 +1014,14 @@
     const vs = viewState(def.name), k = state.kho;
     let rows = tableRows(def);
     if (def.khoCol && k !== 'ALL') rows = rows.filter(r => String(val(def.name, r, colNum(def.khoCol))) === k);
-    if (def.name === PDA_DEV && vs.stg) rows = rows.filter(r => pdaStatusGroup(val(def.name, r, 5)) === vs.stg);
-    if (vs.fcol && vs.fval) { const c = colNum(vs.fcol); rows = rows.filter(r => plain(val(def.name, r, c)) === vs.fval); }
+    if (def.name === PDA_DEV && vs.stg && vs.stg !== 'need') rows = rows.filter(r => pdaStatusGroup(val(def.name, r, 5)) === vs.stg);
+    if (vs.fcol && vs.fval) {
+      const c = colNum(vs.fcol);
+      if (vs.fval === '> 0') rows = rows.filter(r => num(val(def.name, r, c)) > 0);
+      else if (vs.fval === '= 0') rows = rows.filter(r => !num(val(def.name, r, c)));
+      else if (vs.fval === '✎ chỉnh tay') rows = rows.filter(r => !isF(def.name, r, c));
+      else rows = rows.filter(r => plain(val(def.name, r, c)) === vs.fval);
+    }
     if (vs.q) {
       const q = vs.q.toLowerCase();
       rows = rows.filter(r => def.cols.some(col => fmt(val(def.name, r, col.c), col.h).toLowerCase().includes(q)));
@@ -1085,7 +1094,8 @@
         const long = typeof f === 'string' && f.length > 40;
         const k = kindOf[col.c];
         const klass = [editable ? 'edit' : 'calc', isNum || k === 'num' ? 'num' : (long ? 'wrap' : 'nowrap'), k && k !== 'num' ? k : '', pendingCells.has(r + ':' + col.c) ? 'pending' : ''].join(' ');
-        body += `<td class="${klass}" data-c="${col.c}">${cc ? `<span class="chip ${cc}">${esc(f)}</span>` : esc(f)}</td>`;
+        const ovr = col.editCol && v !== '' && !isF(def.name, r, col.c);
+        body += `<td class="${klass}${ovr ? ' ovr' : ''}" data-c="${col.c}"${ovr ? ' title="Đã chỉnh tay – xóa trống ô để về số tự tính"' : ''}>${cc ? `<span class="chip ${cc}">${esc(f)}</span>` : esc(f)}</td>`;
       });
       const nImg = state.images.filter(im => im.sheet === def.name && +im.row === r).length;
       body += `<td class="rowact"><button class="ra ${nImg ? 'has' : ''}" data-act="img" title="Hình ảnh">📷${nImg ? ' ' + nImg : ''}</button><button class="ra" data-act="open" title="Xem / sửa chi tiết">✎</button>${def.addRow ? '<button class="ra need-edit" data-act="del" title="Xóa dòng (giữ công thức)">🗑</button>' : ''}</td></tr>`;
@@ -2373,9 +2383,10 @@
     const k = state.kho === 'ALL' ? null : state.kho, cnt = {};
     codes('PDA').filter(d => !k || d.kho === k).forEach(d => { const g = pdaStatusGroup(d.st); cnt[g] = (cnt[g] || 0) + 1; });
     const all = Object.values(cnt).reduce((a, b) => a + b, 0);
+    cnt.need = pdaNeedTotal(k);
     return `<div class="toolbar"><div class="tabs">
       <button class="tab ${!vs.stg ? 'active' : ''}" data-stg="">Tất cả <span class="tcount">${all}</span></button>
-      ${PDA_STG.filter(g => g[0] !== 'other' || cnt.other).map(g => `<button class="tab ${vs.stg === g[0] ? 'active' : ''}" data-stg="${g[0]}">${g[1]} <span class="tcount ${cnt[g[0]] && g[2] ? 'c-' + g[2] : ''}">${cnt[g[0]] || 0}</span></button>`).join('')}
+      ${[...PDA_STG.filter(g => g[0] !== 'other' || cnt.other), ['need', 'Cần đặt', 'red']].map(g => `<button class="tab ${vs.stg === g[0] ? 'active' : ''}" data-stg="${g[0]}">${g[1]} <span class="tcount ${cnt[g[0]] && g[2] ? 'c-' + g[2] : ''}">${cnt[g[0]] || 0}</span></button>`).join('')}
     </div><div class="right muted" style="font-size:12px">Tốt · Mới hư · Hư (gồm chờ sửa / đang sửa) · Thanh lý (chờ + đã thanh lý)</div></div>`;
   }
 
@@ -2822,6 +2833,186 @@
         [GT.qty]: +q, [GT.price]: isIn ? (+m.$('#gsPrice').value || '') : '', [GT.note]: m.$('#gsNote').value.trim(), [GT.by]: gloveBy() } });
       toast(isIn ? `Đã nhập kho ${q} đôi găng tay` : `Đã ghi kiểm kê: ${q} đôi`);
       m.close(); route(true);
+    };
+  }
+
+  /* ------------------------------------------------------------------ V10: Tổng quan gọn · PDA Cần đặt · CCDC đảm bảo Event */
+  function topOutChart(canvas, M, color) {
+    if (!canvas || !M.top.length) return;
+    chart(canvas, { type: 'bar', data: { labels: M.top.map(x => x.name.length > 22 ? x.name.slice(0, 21) + '…' : x.name), datasets: [{ label: 'Số lượng xuất', data: M.top.map(x => x.q), backgroundColor: color, borderRadius: 5 }] },
+      options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${c.raw.toLocaleString('vi-VN')} ${M.top[c.dataIndex].unit}` } } }, scales: { y: { grid: { display: false } } } } });
+  }
+  /** Trạng thái tồn kho NVL – chỉ các mã đang sử dụng (có số tồn) */
+  function stockStatusCard(M, scope, canvasId, go) {
+    return `<div class="card"><div class="card-h"><div><h3>Trạng thái tồn kho NVL</h3><div class="sub" style="margin-top:3px">${M.inUse} mã đang sử dụng (có tồn) · ${esc(scope)}</div></div><div class="right"><a class="btn sm" ${go.startsWith('kho:') ? `data-go="${esc(go)}"` : `href="${esc(go)}"`}>Tồn kho →</a></div></div>
+      <div class="card-b">${M.inUse ? `<div class="chart-box"><canvas id="${canvasId}"></canvas></div>` : '<div class="empty">Chưa có mã NVL nào còn tồn.</div>'}</div></div>`;
+  }
+
+  // Định mức PDA (tab DM_PDA): số máy cần có theo kho × model → Cần đặt = cần có − máy TỐT
+  const DMP = 'DM_PDA', DP = { kho: 1, model: 2, need: 3, note: 4, upd: 5 };
+  function pdaNeedRows(k) {
+    const map = {}, key = (kho, model) => kho + '|' + model.toLowerCase();
+    const get = (kho, model) => map[key(kho, model)] || (map[key(kho, model)] = { kho, model, total: 0, good: 0, newBad: 0, bad: 0, liq: 0, target: '', r: 0, note: '' });
+    codes('PDA').forEach(d => {
+      if (k && d.kho !== k) return;
+      const x = get(d.kho || '?', d.name || 'Chưa ghi model'), g = pdaStatusGroup(d.st);
+      if (g === 'liq') { x.liq++; return; }
+      x.total++;
+      if (g === 'good') x.good++; else if (g === 'new') x.newBad++; else if (g === 'bad') x.bad++;
+    });
+    const s = sh(DMP);
+    if (s) for (let r = 5; r <= s.v.length; r++) {
+      const kho = plain(val(DMP, r, DP.kho)).trim(), model = plain(val(DMP, r, DP.model)).trim(); if (!kho || !model) continue;
+      if (k && kho !== k) continue;
+      const x = get(kho, model); x.target = val(DMP, r, DP.need) === '' ? '' : num(val(DMP, r, DP.need)) || 0; x.r = r; x.note = plain(val(DMP, r, DP.note));
+    }
+    return Object.values(map).map(x => Object.assign(x, { order: x.target === '' ? null : Math.max(0, x.target - x.good) }))
+      .sort((a, b) => a.kho.localeCompare(b.kho) || a.model.localeCompare(b.model, 'vi'));
+  }
+  const pdaNeedTotal = k => pdaNeedRows(k).reduce((a, x) => a + (x.order || 0), 0);
+  function pdaCounts(k) {
+    const c = { good: 0, new: 0, bad: 0, liq: 0, other: 0 };
+    codes('PDA').forEach(d => { if (!k || d.kho === k) c[pdaStatusGroup(d.st)]++; });
+    c.need = pdaNeedTotal(k);
+    return c;
+  }
+  /** Thiết bị PDA: Tốt · Mới hư · Hư · Thanh lý · Cần đặt */
+  function pdaCard(k, go) {
+    const c = pdaCounts(k), link = go.startsWith('kho:') ? `data-go="${esc(go)}"` : `href="${esc(go)}"`;
+    const cell = (label, n, cls, stg) => `<a class="pda-mini ${cls}" ${go.startsWith('kho:') ? `data-go="${esc(go)}"` : `href="${esc(go)}"`} data-stg="${stg}"><b>${n}</b><span>${label}</span></a>`;
+    return `<div class="card"><div class="card-h"><h3>Thiết bị PDA${k ? ' · ' + esc(k) : ''}</h3><div class="right"><a class="btn sm" ${link}>Thống kê PDA →</a></div></div>
+      <div class="pda-minis">${cell('Tốt', c.good, 'green', 'good')}${cell('Mới hư', c.new, c.new ? 'amber' : '', 'new')}${cell('Hư', c.bad, c.bad ? 'red' : '', 'bad')}${cell('Thanh lý', c.liq, '', 'liq')}${cell('Cần đặt', c.need, c.need ? 'red' : '', 'need')}</div></div>`;
+  }
+  // Bấm ô chỉ số PDA ở Tổng quan → mở Thống kê PDA đúng tab tình trạng
+  document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('.pda-mini'); if (a) viewState(PDA_DEV).stg = a.dataset.stg; }, true);
+
+  function pdaNeedPanel() {
+    const k = state.kho === 'ALL' ? null : state.kho, rows = pdaNeedRows(k), edit = canEdit(), s = sh(DMP);
+    const models = [...new Set(codes('PDA').map(d => d.name).filter(Boolean))];
+    const tot = rows.reduce((a, x) => a + (x.order || 0), 0);
+    return `<div class="card mt pda-need" id="pdaNeed"><div class="card-h"><div><h3>Cần đặt PDA${k ? ' · ' + esc(k) : ''} <span class="chip ${tot ? 'red' : 'green'}">${tot} máy</span></h3>
+        <div class="sub" style="margin-top:3px">Nhập <b>Số máy cần có</b> cho từng kho × model. <b>Cần đặt</b> = số cần có − số máy TỐT hiện có (máy hư / chờ sửa không tính).${s && s.local ? ' <b class="warn-text">Tab DM_PDA chưa có trên Google Sheet – chạy setupV10 (hoặc lưu số đầu tiên để tự tạo).</b>' : ''}</div></div></div>
+      <div class="tbl-wrap" style="max-height:none"><table class="tbl"><thead><tr><th>Kho</th><th>Model</th><th class="num">Đang quản lý</th><th class="num">Tốt</th><th class="num">Mới hư</th><th class="num">Hư</th><th class="num">Số máy cần có</th><th class="num">Cần đặt</th></tr></thead><tbody>
+      ${rows.map(x => `<tr><td>${esc(x.kho)}</td><td><b>${esc(x.model)}</b></td><td class="num">${x.total}</td><td class="num c-green">${x.good}</td><td class="num">${x.newBad || ''}</td><td class="num">${x.bad || ''}</td>
+        <td class="num"><input class="input pn-in" type="number" min="0" data-kho="${esc(x.kho)}" data-model="${esc(x.model)}" data-r="${x.r}" value="${x.target === '' ? '' : x.target}" placeholder="—" ${edit ? '' : 'disabled'}></td>
+        <td class="num">${x.order === null ? '<span class="muted">chưa đặt định mức</span>' : x.order ? `<span class="chip red">${x.order}</span>` : '<span class="chip green">Đủ</span>'}</td></tr>`).join('') || '<tr><td colspan="8"><div class="empty">Chưa có máy PDA nào.</div></td></tr>'}
+      </tbody></table></div>
+      ${edit ? `<div class="toolbar"><span class="muted" style="font-size:12.5px">Thêm model chưa có máy:</span><select class="select" id="pnKho">${KHO_CODES.map(c => `<option ${c === (k || 'HCM20') ? 'selected' : ''}>${c}</option>`).join('')}</select>
+        <input class="input" id="pnModel" list="pnModels" placeholder="Model (VD DT50S)" style="max-width:180px"><datalist id="pnModels">${models.map(m => `<option value="${esc(m)}">`).join('')}</datalist>
+        <input class="input" id="pnQty" type="number" min="0" placeholder="Số cần có" style="max-width:110px"><button class="btn sm" id="pnAdd" type="button">＋ Thêm</button></div>` : ''}</div>`;
+  }
+  function savePdaNeed(kho, model, r, qty) {
+    const now = new Date().toLocaleString('vi-VN');
+    if (r) enqueue('update', { sheet: DMP, changes: [{ row: r, col: DP.need, value: qty }, { row: r, col: DP.upd, value: now }] });
+    else enqueue('append', { sheet: DMP, dataStart: 5, lastCol: 5, values: { [DP.kho]: kho, [DP.model]: model, [DP.need]: qty, [DP.upd]: now } });
+    toast(`Định mức ${model} · ${kho}: ${qty === '' ? 'đã xóa' : qty + ' máy'}`);
+  }
+  function bindPdaNeed(root) {
+    $$('.pn-in', root).forEach(el => el.addEventListener('change', () => {
+      const v = el.value === '' ? '' : Math.max(0, +el.value || 0);
+      savePdaNeed(el.dataset.kho, el.dataset.model, +el.dataset.r, v); route(true);
+    }));
+    const add = $('#pnAdd', root);
+    if (add) add.onclick = () => {
+      const model = $('#pnModel', root).value.trim(), q = $('#pnQty', root).value;
+      if (!model || q === '') { toast('Nhập model và số máy cần có', 'warn'); return; }
+      const ex = pdaNeedRows().find(x => x.kho === $('#pnKho', root).value && x.model.toLowerCase() === model.toLowerCase());
+      savePdaNeed($('#pnKho', root).value, ex ? ex.model : model, ex ? ex.r : 0, Math.max(0, +q || 0)); route(true);
+    };
+  }
+
+  /* ---------- EVENT · CCDC ĐẢM BẢO (tab EV_CCDC) ----------
+   * Lấy Mã – Tên – ĐVT – Tồn cuối từ Tồn kho CCDC; nhập Nhu cầu sử dụng, Dự phòng, Ghi chú.
+   * Đáp ứng = Tồn cuối − Nhu cầu (dương xanh, âm đỏ). Hiện / Ẩn để chỉ theo dõi CCDC ảnh hưởng tới Event. */
+  const EVC = 'EV_CCDC', EC = { ev: 1, kho: 2, code: 3, name: 4, need: 5, spare: 6, note: 7, show: 8, upd: 9 };
+  function eventList() {
+    const s = sh('LICH_EVENT'), out = []; if (!s) return out;
+    for (let r = 5; r <= s.v.length; r++) { const nm = plain(val('LICH_EVENT', r, 1)).trim(); if (nm) out.push({ name: nm, d: toDate(val('LICH_EVENT', r, 2), true) }); }
+    return out;
+  }
+  function renderEvCcdc(view, name) {
+    const sc = schemaOf(name), vs = viewState(name), s = sh(name), edit = canEdit();
+    setCrumb(sc.title, 'Event');
+    const evs = eventList(), t0 = today0();
+    if (!vs.ev || !evs.some(e => e.name === vs.ev)) { const nx = evs.filter(e => e.d && e.d >= t0).sort((a, b) => a.d - b.d)[0]; vs.ev = (nx || evs[evs.length - 1] || { name: '' }).name; }
+    const kho = state.kho !== 'ALL' ? state.kho : (vs.kho || 'HCM20');
+    vs.ef = vs.ef || 'show';
+    // Tồn cuối CCDC theo kho
+    const tk = 'TON_KHO_CCDC', cfg = schemaOf(tk).stock, endCol = cfg.kho[kho].end;
+    // Danh sách mã theo Danh mục CCDC (đang dùng), tồn cuối tra theo mã ở Tồn kho CCDC
+    const endOf = {};
+    if (sh(tk)) for (let r = 5; r <= sh(tk).v.length; r++) { const code = plain(val(tk, r, 1)).trim(); if (code) endOf[code] = num(val(tk, r, endCol)) || 0; }
+    const items = codes('CCDC').map(o => ({ code: String(o.v), nm: plain(o.l), u: plain(o.u), end: endOf[String(o.v)] || 0 }));
+    const rec = {};
+    if (s) for (let r = 5; r <= s.v.length; r++) {
+      if (plain(val(name, r, EC.ev)).trim() !== vs.ev || plain(val(name, r, EC.kho)).trim() !== kho) continue;
+      rec[plain(val(name, r, EC.code)).trim()] = { r, need: val(name, r, EC.need), spare: val(name, r, EC.spare), note: plain(val(name, r, EC.note)), show: plain(val(name, r, EC.show)) };
+    }
+    const rows = items.map(x => { const o = rec[x.code] || {}; const need = o.need === '' || o.need == null ? '' : num(o.need) || 0;
+      return { ...x, r: o.r || 0, need, spare: o.spare === '' || o.spare == null ? '' : num(o.spare) || 0, note: o.note || '', shown: o.show === 'Hiện', fit: need === '' ? null : x.end - need }; });
+    const shown = rows.filter(x => x.shown), lack = shown.filter(x => x.fit !== null && x.fit < 0);
+    view.innerHTML = `
+      <div class="kpis">
+        ${kpi('CCDC đang theo dõi', shown.length, `cho ${vs.ev || '—'} · ${kho}`, 'blue')}
+        ${kpi('Thiếu so với nhu cầu', lack.length, lack.length ? 'Đáp ứng âm – cần bổ sung' : 'Đủ cho event', lack.length ? 'red' : 'green')}
+        ${kpi('Đủ / dư', shown.filter(x => x.fit !== null && x.fit >= 0).length, 'Đáp ứng ≥ 0', 'green')}
+        ${kpi('Chưa nhập nhu cầu', shown.filter(x => x.need === '').length, 'Trong danh sách đang theo dõi', '')}
+      </div>
+      <div class="card mt">
+        <div class="card-h"><div><h3>CCDC đảm bảo cho Event</h3>
+          <div class="sub" style="margin-top:3px">Mã · Tên · ĐVT · Tồn cuối lấy từ <b>Tồn kho CCDC</b>. Nhập <b>Nhu cầu sử dụng</b>, <b>Dự phòng</b>, <b>Ghi chú</b>. <b>Đáp ứng</b> = Tồn cuối − Nhu cầu (xanh: đủ · đỏ: thiếu). Bấm 👁 để <b>Hiện / Ẩn</b> – chỉ giữ CCDC ảnh hưởng tới event.${s && s.local ? ' <b class="warn-text">Tab EV_CCDC chưa có trên Google Sheet – chạy setupV10 (hoặc lưu dòng đầu tiên để tự tạo).</b>' : ''}</div></div>
+          <div class="right"><button class="btn" id="ecCsv">⭳ Xuất Excel</button><button class="btn" id="ecRaw">⚙ Bảng gốc</button></div></div>
+        <div class="toolbar">
+          <label class="muted" style="font-size:12.5px">Event</label><select class="select" id="ecEv">${evs.map(e => `<option ${e.name === vs.ev ? 'selected' : ''}>${esc(e.name)}</option>`).join('') || '<option value="">(chưa có event ở Lịch Event)</option>'}</select>
+          ${state.kho === 'ALL' ? `<label class="muted" style="font-size:12.5px">Kho</label><select class="select" id="ecKho">${KHO_CODES.map(c => `<option ${c === kho ? 'selected' : ''}>${c}</option>`).join('')}</select>` : `<span class="chip brand">Kho ${esc(kho)}</span>`}
+          <div class="right"><div class="tabs">${[['show', `👁 Đang hiện (${shown.length})`], ['hide', `Đã ẩn (${rows.length - shown.length})`], ['all', `Tất cả (${rows.length})`]].map(t => `<button class="tab ${vs.ef === t[0] ? 'active' : ''}" data-ef="${t[0]}">${t[1]}</button>`).join('')}</div></div>
+        </div>
+        <div class="toolbar"><div class="search" style="flex:1"><input class="input" id="ecq" placeholder="Tìm mã hoặc tên CCDC…" value="${esc(vs.eq || '')}"></div></div>
+        <div id="ecBody"></div>
+      </div>`;
+    const draw = () => {
+      const q = (vs.eq || '').trim().toLowerCase();
+      const L = rows.filter(x => (vs.ef === 'all' || (vs.ef === 'show') === x.shown) && (!q || `${x.code} ${x.nm}`.toLowerCase().includes(q)))
+        .sort((a, b) => (b.shown - a.shown) || ((a.fit ?? 1e9) - (b.fit ?? 1e9)) || a.code.localeCompare(b.code));
+      $('#ecBody').innerHTML = L.length ? `<div class="tbl-wrap"><table class="tbl evc"><thead><tr><th class="ck" title="Hiện / Ẩn">👁</th><th class="code">Mã</th><th>Tên CCDC</th><th>ĐVT</th><th class="num">Tồn cuối</th><th class="num">Nhu cầu sử dụng</th><th class="num">Đáp ứng</th><th class="num">Dự phòng</th><th>Ghi chú</th></tr></thead><tbody>
+        ${L.map(x => `<tr data-code="${esc(x.code)}" class="${x.shown ? '' : 'is-off'}">
+          <td class="ck"><button class="eye ${x.shown ? 'on' : ''}" data-eye type="button" title="${x.shown ? 'Ẩn khỏi danh sách event' : 'Hiện – theo dõi cho event'}" ${edit ? '' : 'disabled'}>${x.shown ? '👁' : '◌'}</button></td>
+          <td class="code">${esc(x.code)}</td><td class="wrap">${esc(x.nm)}</td><td>${esc(x.u)}</td><td class="num strong">${x.end.toLocaleString('vi-VN')}</td>
+          <td class="num"><input class="input ec-in" data-f="need" type="number" min="0" value="${x.need}" ${edit ? '' : 'disabled'}></td>
+          <td class="num">${x.fit === null ? '<span class="muted">—</span>' : `<b class="${x.fit < 0 ? 'c-red' : 'c-green'}">${x.fit > 0 ? '+' : ''}${x.fit.toLocaleString('vi-VN')}</b>`}</td>
+          <td class="num"><input class="input ec-in" data-f="spare" type="number" min="0" value="${x.spare}" ${edit ? '' : 'disabled'}></td>
+          <td><input class="input ec-in" data-f="note" value="${esc(x.note)}" placeholder="—" ${edit ? '' : 'disabled'}></td></tr>`).join('')}
+        </tbody></table></div>` : `<div class="empty">${vs.ef === 'show' ? 'Chưa có CCDC nào được chọn cho event này. Mở tab “Tất cả”, bấm ◌ (hoặc nhập Nhu cầu) ở các CCDC cần chú ý.' : 'Không có CCDC phù hợp.'}</div>`;
+      $$('#ecBody tr[data-code]').forEach(tr => {
+        const x = rows.find(i => i.code === tr.dataset.code);
+        const save = (fields, msg) => {
+          const now = new Date().toLocaleString('vi-VN');
+          if (x.r) enqueue('update', { sheet: name, changes: [...Object.keys(fields).map(c => ({ row: x.r, col: +c, value: fields[c] })), { row: x.r, col: EC.upd, value: now }] });
+          else enqueue('append', { sheet: name, dataStart: 5, lastCol: 9, values: { [EC.ev]: vs.ev, [EC.kho]: kho, [EC.code]: x.code, [EC.name]: x.nm, [EC.show]: 'Hiện', ...fields, [EC.upd]: now } });
+          if (msg) toast(msg);
+          route(true);
+        };
+        $('[data-eye]', tr).onclick = () => save({ [EC.show]: x.shown ? 'Ẩn' : 'Hiện' }, x.shown ? `Đã ẩn ${x.code}` : `Đang theo dõi ${x.code} cho event`);
+        $$('.ec-in', tr).forEach(el => el.addEventListener('change', () => {
+          const f = el.dataset.f, v = f === 'note' ? el.value.trim() : el.value === '' ? '' : Math.max(0, +el.value || 0);
+          const fields = { [EC[f]]: v };
+          if (f === 'need' && v !== '' && v > 0 && !x.shown) fields[EC.show] = 'Hiện';   // nhập nhu cầu → tự hiện
+          save(fields);
+        }));
+        $$('.ec-in', tr).forEach(el => el.addEventListener('keydown', e => { if (e.key === 'Enter') el.blur(); }));
+      });
+    };
+    draw();
+    if ($('#ecEv')) $('#ecEv').onchange = e => { vs.ev = e.target.value; renderEvCcdc(view, name); };
+    if ($('#ecKho')) $('#ecKho').onchange = e => { vs.kho = e.target.value; renderEvCcdc(view, name); };
+    $$('[data-ef]', view).forEach(b => b.onclick = () => { vs.ef = b.dataset.ef; renderEvCcdc(view, name); });
+    $('#ecq').addEventListener('input', debounce(e => { vs.eq = e.target.value; draw(); }, 200));
+    $('#ecRaw').onclick = () => { vs.raw = true; route(true); };
+    $('#ecCsv').onclick = () => {
+      const q = v => `"${String(v).replace(/"/g, '""')}"`, L = rows.filter(x => vs.ef === 'all' || (vs.ef === 'show') === x.shown);
+      const lines = [['Event', 'Kho', 'Mã', 'Tên CCDC', 'ĐVT', 'Tồn cuối', 'Nhu cầu sử dụng', 'Đáp ứng', 'Dự phòng', 'Ghi chú'].map(q).join(',')]
+        .concat(L.map(x => [vs.ev, kho, x.code, x.nm, x.u, x.end, x.need, x.fit ?? '', x.spare, x.note].map(q).join(',')));
+      download(`CCDC_Event_${kho}_${isoOf(new Date())}.csv`, '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
     };
   }
 
@@ -3966,17 +4157,18 @@
       if (+d === +t0) { if (dir > 0) a.inT += q; else a.outT += q; }
       if (d >= m0) { if (dir > 0) a.inM += q; else a.outM += q; }
     }
-    const price = {}; codes(cfg.kind, true).forEach(o => { price[o.v] = num(o.p || 0); });
+    const price = {}, dmRow = {}, stopped = new Set();
+    codes(cfg.kind, true).forEach(o => { price[o.v] = num(o.p || 0); dmRow[o.v] = o.r; if (o.stop) stopped.add(String(o.v)); });
     const rows = [];
     if (s) for (let r = 5; r <= s.v.length; r++) {
-      const code = plain(val(name, r, 1)).trim(); if (!code) continue;
+      const code = plain(val(name, r, 1)).trim(); if (!code || stopped.has(code)) continue;   // mã ngừng dùng (đã xóa) không hiện
       const a = agg[code] || { inT: 0, outT: 0, inM: 0, outM: 0 };
       let end = 0; const need = [];
       khos.forEach(k => { const c = cfg.kho[k]; end += num(val(name, r, c.end) || 0); if (c.st && /^cần đặt/i.test(plain(val(name, r, c.st)))) need.push(k); });
       const one = khos.length === 1 ? cfg.kho[khos[0]] : null;
       rows.push({ r, code, nm: plain(val(name, r, 2)), u: plain(val(name, r, 3)), open7: end - a.inT + a.outT, ...a, end,
         min: one && one.min ? val(name, r, one.min) : '', st: one && one.st ? plain(val(name, r, one.st)) : (need.length ? 'CẦN ĐẶT (' + need.join(', ') + ')' : ''),
-        need: need.length > 0, inUse: cfg.inUse ? num(val(name, r, cfg.inUse) || 0) : null, price: price[code] || 0, value: end * (price[code] || 0) });
+        dm: dmRow[code] || 0, need: need.length > 0, inUse: cfg.inUse ? num(val(name, r, cfg.inUse) || 0) : null, price: price[code] || 0, value: end * (price[code] || 0) });
     }
     return rows;
   }
@@ -3984,7 +4176,7 @@
   function renderStock(view, name) {
     const sc = schemaOf(name), cfg = sc.stock, vs = viewState(name);
     setCrumb(sc.title, name);
-    vs.sf = vs.sf || 'all'; vs.so = vs.so || 'code';
+    vs.sf = vs.sf || 'all'; vs.so = vs.so || 'endDesc';   // mặc định: tồn cuối nhiều nhất
     const k = state.kho === 'ALL' ? null : state.kho, khos = k ? [k] : KHO_CODES;
     const all = stockData(name, khos);
     const hasMin = !!cfg.kho.HCM20.min;
@@ -3994,7 +4186,7 @@
       const q = (vs.q || '').trim().toLowerCase();
       let out = list.filter(x => vs.sf === 'all' || (vs.sf === 'need' && x.need) || (vs.sf === 'outT' && x.outT) || (vs.sf === 'moved' && (x.inM || x.outM)) || (vs.sf === 'zero' && x.end <= 0));
       if (q) out = out.filter(x => (x.code + ' ' + x.nm).toLowerCase().includes(q));
-      const so = { code: (a, b) => a.code.localeCompare(b.code), outT: (a, b) => b.outT - a.outT, outM: (a, b) => b.outM - a.outM, value: (a, b) => b.value - a.value, end: (a, b) => a.end - b.end };
+      const so = { code: (a, b) => a.code.localeCompare(b.code), codeDesc: (a, b) => b.code.localeCompare(a.code), name: (a, b) => a.nm.localeCompare(b.nm, 'vi'), endDesc: (a, b) => b.end - a.end || a.code.localeCompare(b.code), open7: (a, b) => b.open7 - a.open7, inM: (a, b) => b.inM - a.inM, outT: (a, b) => b.outT - a.outT, outM: (a, b) => b.outM - a.outM, value: (a, b) => b.value - a.value, end: (a, b) => a.end - b.end };
       return out.sort(so[vs.so] || so.code);
     };
     const cnt = { need: all.filter(x => x.need).length, outT: all.filter(x => x.outT).length, value: all.reduce((a, x) => a + x.value, 0), moved: all.filter(x => x.inM || x.outM).length };
@@ -4008,25 +4200,29 @@
       <div class="card mt">
         <div class="card-h"><div><h3>${esc(sc.title)}${k ? ' · ' + esc(khoInfo(k).name) : ' · toàn cụm'}</h3>
           <div class="sub" style="margin-top:3px"><b>Tồn đầu</b> = tồn chốt 7:00 sáng ${dmy(isoOf(today0()))} · <b>Nhập / Xuất trong tháng</b> = từ 01/${pad(today0().getMonth() + 1)} đến hôm nay · <b>Tồn cuối</b> = Tồn đầu + Nhập hôm nay − Xuất hôm nay${k ? '' : ' · chọn kho ở góc trên để xem riêng từng kho'}</div></div>
-          <div class="right"><button class="btn" id="stRaw" title="Bảng gốc trên Google Sheet – nhập Tồn đầu kỳ khi khởi tạo">⚙ Bảng gốc</button><button class="btn" id="stCsv">⭳ Xuất Excel</button><button class="btn" id="stPrint">⎙ In</button></div></div>
+          <div class="right"><button class="btn primary need-edit" id="stNew" title="Thêm mã ${cfg.kind} mới vào danh mục – mã tự gợi ý theo nhóm">＋ Thêm ${cfg.kind} mới</button><button class="btn need-edit" id="stDel" title="Xóa (ngừng dùng) mã không còn sử dụng">🗑 Xóa mã không dùng</button><button class="btn" id="stRaw" title="Bảng gốc trên Google Sheet – nhập Tồn đầu kỳ khi khởi tạo">⚙ Bảng gốc</button><button class="btn" id="stCsv">⭳ Xuất Excel</button><button class="btn" id="stPrint">⎙ In</button></div></div>
         <div class="toolbar">
           <div class="tabs">${tabs.map(t => `<button class="tab ${vs.sf === t[0] ? 'active' : ''}" data-sf="${t[0]}">${t[1]}</button>`).join('')}</div>
         </div>
         <div class="toolbar">
           <div class="search"><input class="input" id="stq" placeholder="Tìm mã hoặc tên…" value="${esc(vs.q || '')}"></div>
           <div class="right"><label class="muted" for="stSort" style="font-size:12.5px">Sắp xếp</label>
-            <select class="select" id="stSort">${[['code', 'Mã'], ['outT', 'Xuất hôm nay nhiều nhất'], ['outM', 'Xuất trong tháng nhiều nhất'], ['end', 'Tồn cuối ít nhất'], ['value', 'Giá trị tồn cao nhất']].map(o => `<option value="${o[0]}" ${vs.so === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
+            <select class="select" id="stSort">${[['endDesc', 'Tồn cuối nhiều nhất'], ['code', 'Mã'], ['outT', 'Xuất hôm nay nhiều nhất'], ['outM', 'Xuất trong tháng nhiều nhất'], ['end', 'Tồn cuối ít nhất'], ['value', 'Giá trị tồn cao nhất']].map(o => `<option value="${o[0]}" ${vs.so === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
         </div>
         <div id="stBody"></div>
       </div>`;
+    // Tiêu đề cột bấm để sắp xếp (bấm lần 2 để đảo chiều)
+    const SO_FLIP = { code: 'codeDesc', codeDesc: 'code', endDesc: 'end', end: 'endDesc' }, SO_OPT = ['endDesc', 'code', 'outT', 'outM', 'end', 'value'];
+    const ASC = ['code', 'name', 'end'];
+    const sth = (key, label, cls = '') => { const on = vs.so === key || (SO_FLIP[key] && SO_FLIP[key] === vs.so); const arrow = !on ? '' : ASC.includes(vs.so) ? ' ▲' : ' ▼'; return `<th class="${cls} sortable${on ? ' sorted' : ''}" data-so="${key}" title="Bấm để sắp xếp">${label}${arrow}</th>`; };
     const draw = () => {
       const list = filter(all);
       const tot = list.reduce((a, x) => { ['open7', 'inM', 'inT', 'outT', 'outM', 'end', 'value'].forEach(c => { a[c] += x[c]; }); return a; }, { open7: 0, inM: 0, inT: 0, outT: 0, outM: 0, end: 0, value: 0 });
       const mv = x => x ? f(x) : '<span class="zero">·</span>';
       $('#stBody').innerHTML = `<div class="tbl-wrap"><table class="tbl stock"><thead><tr>
-          <th class="code">Mã</th><th>Tên</th><th>ĐVT</th><th class="num">Tồn đầu<small>7:00</small></th><th class="num">Nhập<small>trong tháng</small></th>
-          <th class="num">Xuất<small>hôm nay</small></th><th class="num">Xuất<small>trong tháng</small></th><th class="num">Tồn cuối</th>
-          ${hasMin ? '<th class="num">Tồn min</th><th>Trạng thái</th>' : ''}${cfg.inUse ? '<th class="num">Đang sử dụng</th>' : ''}<th class="num">Đơn giá</th><th class="num">Giá trị tồn</th></tr></thead>
+          ${sth('code', 'Mã', 'code')}${sth('name', 'Tên')}<th>ĐVT</th>${sth('open7', 'Tồn đầu<small>7:00</small>', 'num')}${sth('inM', 'Nhập<small>trong tháng</small>', 'num')}
+          ${sth('outT', 'Xuất<small>hôm nay</small>', 'num')}${sth('outM', 'Xuất<small>trong tháng</small>', 'num')}${sth('endDesc', 'Tồn cuối', 'num')}
+          ${hasMin ? '<th class="num">Tồn min</th><th>Trạng thái</th>' : ''}${cfg.inUse ? '<th class="num">Đang sử dụng</th>' : ''}<th class="num">Đơn giá</th>${sth('value', 'Giá trị tồn', 'num')}<th></th></tr></thead>
         <tbody>${list.map(x => `<tr data-r="${x.r}">
           <td class="code">${esc(x.code)}</td><td class="wrap">${esc(x.nm)}</td><td>${esc(x.u)}</td>
           <td class="num">${f(x.open7)}</td>
@@ -4035,17 +4231,25 @@
           <td class="num strong ${x.end <= 0 ? 'late' : ''}">${f(x.end)}</td>
           ${hasMin ? `<td class="num">${x.min === '' ? '<span class="zero">—</span>' : f(num(x.min))}</td><td>${x.st ? `<span class="chip ${chipClass(x.st) || (x.need ? 'red' : '')}">${esc(x.st)}</span>` : ''}</td>` : ''}
           ${cfg.inUse ? `<td class="num">${mv(x.inUse)}</td>` : ''}
-          <td class="num">${x.price ? f(x.price) : '<span class="zero">—</span>'}</td><td class="num">${x.value ? f(Math.round(x.value)) : '<span class="zero">—</span>'}</td></tr>`).join('')
+          <td class="num">${x.price ? f(x.price) : '<span class="zero">—</span>'}</td><td class="num">${x.value ? f(Math.round(x.value)) : '<span class="zero">—</span>'}</td>
+          <td class="rowact">${x.end <= 0 && x.dm ? `<button class="btn sm need-edit" data-del="${x.dm}" data-code="${esc(x.code)}" title="Xóa mã không còn sử dụng (tồn = 0)">🗑</button>` : ''}</td></tr>`).join('')
           || `<tr><td colspan="13"><div class="empty">${all.length ? 'Không có mã phù hợp bộ lọc.' : 'Chưa có dữ liệu tồn kho.' + (sh(name) && sh(name).local ? ' Chạy hàm setupV5 trong Apps Script để tạo bảng.' : '')}</div></td></tr>`}</tbody>
-        ${list.length ? `<tfoot><tr><td colspan="3"><b>Tổng ${list.length} mã</b> <span class="muted">(cộng số lượng các mã cùng loại để tham khảo)</span></td><td class="num">${f(tot.open7)}</td><td class="num">${f(tot.inM)}</td><td class="num">${f(tot.outT)}</td><td class="num">${f(tot.outM)}</td><td class="num">${f(tot.end)}</td>${hasMin ? '<td></td><td></td>' : ''}${cfg.inUse ? '<td></td>' : ''}<td></td><td class="num"><b>${f(Math.round(tot.value))}</b></td></tr></tfoot>` : ''}
+        ${list.length ? `<tfoot><tr><td colspan="3"><b>Tổng ${list.length} mã</b> <span class="muted">(cộng số lượng các mã cùng loại để tham khảo)</span></td><td class="num">${f(tot.open7)}</td><td class="num">${f(tot.inM)}</td><td class="num">${f(tot.outT)}</td><td class="num">${f(tot.outM)}</td><td class="num">${f(tot.end)}</td>${hasMin ? '<td></td><td></td>' : ''}${cfg.inUse ? '<td></td>' : ''}<td></td><td class="num"><b>${f(Math.round(tot.value))}</b></td><td></td></tr></tfoot>` : ''}
         </table></div>`;
-      $$('#stBody tr[data-r]').forEach(tr => tr.onclick = () => openRowDrawer(name, +tr.dataset.r));
+      $$('#stBody tr[data-r]').forEach(tr => tr.onclick = e => { if (!e.target.closest('button')) openRowDrawer(name, +tr.dataset.r); });
+      $$('#stBody [data-so]').forEach(th => th.onclick = () => { const key = th.dataset.so; vs.so = vs.so === key && SO_FLIP[key] ? SO_FLIP[key] : key; $('#stSort').value = SO_OPT.includes(vs.so) ? vs.so : ''; draw(); });
+      $$('#stBody [data-del]').forEach(b => b.onclick = () => {
+        if (!confirm(`Xóa mã ${b.dataset.code} khỏi danh sách đang dùng?\n(Mã chuyển sang "Ngừng dùng": ẩn khỏi tồn kho và gợi ý nhập phiếu, lịch sử cũ vẫn giữ. Có thể dùng lại ở "🗑 Xóa mã không dùng".)`)) return;
+        setCodeUse(cfg.kind, +b.dataset.del, true); toast(`Đã xóa (ngừng dùng) ${b.dataset.code}`); route(true);
+      });
     };
     draw();
     $$('[data-sf]', view).forEach(b => b.onclick = () => { vs.sf = b.dataset.sf; renderStock(view, name); });
     $('#stq').addEventListener('input', debounce(e => { vs.q = e.target.value; draw(); }, 200));
     $('#stSort').onchange = e => { vs.so = e.target.value; draw(); };
     $('#stRaw').onclick = () => { vs.raw = true; route(true); };
+    $('#stNew').onclick = () => openNewCodeModal(cfg.kind, code => { toast(`Đã thêm ${code} – mã mới hiện trong tồn kho sau khi đồng bộ`); route(true); });
+    $('#stDel').onclick = () => openCatalogManager(cfg.kind, () => route(true));
     $('#stPrint').onclick = () => window.print();
     $('#stCsv').onclick = () => {
       const list = filter(all), q = s => `"${String(s).replace(/"/g, '""')}"`;
@@ -4093,7 +4297,7 @@
 
       <section class="card mt" id="g-man-hinh"><div class="card-h"><h3>3. Bố cục màn hình</h3></div><div class="card-b">
         <ul class="bul">
-          <li><b>Menu trái</b> theo thứ tự công việc: Tổng quan → Theo dõi từng kho → Dành cho Quản lý → Danh mục (GĐ1) → Nhập – Xuất – Tồn (GĐ2) → CCDC – Tuổi thọ (GĐ3) → Công việc hàng ngày (GĐ4) → Thiết bị (GĐ5) → Kế hoạch (GĐ6) → Event (GĐ7) → Hệ thống. Mỗi nhóm thu gọn sẵn – bấm tên nhóm để mở / đóng (web nhớ nhóm bạn mở; nhóm của trang đang xem luôn mở). Số đỏ cạnh mục / cạnh tên nhóm = việc cần xử lý (quá hạn, chờ duyệt…).</li>
+          <li><b>Menu trái</b> theo thứ tự công việc: Tổng quan → Theo dõi từng kho → Dành cho Quản lý → Danh mục (GĐ1) → Nhập – Xuất – Tồn (GĐ2) → CCDC – Tuổi thọ (GĐ3) → Công việc hàng ngày (GĐ4) → Thiết bị (GĐ5) → Kế hoạch (GĐ6) → Event (GĐ7) → Hệ thống. Nút « / » cuối menu để thu nhỏ menu chỉ còn biểu tượng (rê chuột để xem tên). Mỗi nhóm thu gọn sẵn – bấm tên nhóm để mở / đóng (web nhớ nhóm bạn mở; nhóm của trang đang xem luôn mở). Số đỏ cạnh mục / cạnh tên nhóm = việc cần xử lý (quá hạn, chờ duyệt…).</li>
           <li><b>Thanh trên:</b> chọn kho · vai trò · trạng thái đồng bộ (chấm xanh = đã đồng bộ) · ⟳ tải lại ngay · ◐ đổi giao diện sáng / tối.</li>
           <li><b>Dải cảnh báo</b> ở Tổng quan và trang kho: task quá hạn, dịch vụ chờ duyệt / quá hạn, PDA – nón / áo chưa trả.</li>
         </ul>
@@ -4131,7 +4335,7 @@
         <dl>
           <dt>Ghi phiếu</dt><dd>Sổ Nhập – Xuất NVL / CCDC → “＋ Thêm dòng”: ngày, kho, loại giao dịch, mã, số lượng, bộ phận / kho đối ứng, MSNV (tên người nhận tự điền). Tên, ĐVT, đơn giá, thành tiền do Sheet tự lấy theo danh mục.</dd>
           <dt>Loại giao dịch</dt><dd><b>Nhập</b> · <b>Xuất</b> (phải có người nhận) · <b>Điều chuyển đi</b> + <b>Điều chuyển đến</b> (ghi 2 dòng, mỗi kho 1 dòng) · <b>Xuất hủy / hao hụt</b> · riêng CCDC có <b>Thu hồi nhập kho</b>. Cột “Kiểm tra” báo dòng thiếu dữ liệu hoặc sai mã.</dd>
-          <dt>Tồn kho</dt><dd><b>Tồn đầu</b> = tồn chốt 7:00 sáng; <b>Nhập trong tháng</b>; <b>Xuất hôm nay</b> và <b>Xuất trong tháng</b>; <b>Tồn cuối</b> = Tồn đầu + Nhập hôm nay − Xuất hôm nay. Tab “Cần đặt” liệt kê mã dưới mức Min. Tồn đầu kỳ (khi bắt đầu dùng hệ thống) nhập ở “⚙ Bảng gốc”.</dd>
+          <dt>Tồn kho</dt><dd><b>Tồn đầu</b> = tồn chốt 7:00 sáng; <b>Nhập trong tháng</b>; <b>Xuất hôm nay</b> và <b>Xuất trong tháng</b>; <b>Tồn cuối</b> = Tồn đầu + Nhập hôm nay − Xuất hôm nay. Tab “Cần đặt” liệt kê mã dưới mức Min. Tồn đầu kỳ (khi bắt đầu dùng hệ thống) nhập ở “⚙ Bảng gốc”. Mặc định sắp theo <b>tồn cuối nhiều nhất</b>; bấm tiêu đề cột (Mã, Tên, Tồn cuối…) để sắp xếp, bấm lần 2 để đảo chiều. <b>＋ Thêm NVL / CCDC mới</b>: chọn nhóm → mã tự gợi ý (cùng cửa sổ với nút “＋ Mã mới” khi nhập phiếu). <b>🗑</b> ở dòng tồn = 0 hoặc “🗑 Xóa mã không dùng”: mã chuyển sang Ngừng dùng, ẩn khỏi tồn kho (lịch sử giữ nguyên, dùng lại được).</dd>
           <dt>Kiểm kê</dt><dd>Ghi số đếm thực tế theo kỳ (tuần / tháng / quý / trước – sau event) để đối chiếu với tồn cuối.</dd>
         </dl>
         <h4>CCDC – Tuổi thọ (GĐ3)</h4>
@@ -4147,7 +4351,7 @@
         </dl>
         <h4>Thiết bị (GĐ5)</h4>
         <dl>
-          <dt>Thống kê PDA</dt><dd>Mỗi máy 1 dòng: <b>Số máy PDA</b> (VD: PDA-20-07 – tự gợi ý theo kho, sửa theo nhãn dán trên máy), kho, IMEI, tên thiết bị, tình trạng, mô tả lỗi, <b>ngày ghi nhận lỗi (ngày hư)</b>, ngày gửi đi sửa, ngày nhận sửa chữa, <b>dự kiến sửa xong</b>. Tình trạng gồm cả CHỜ THANH LÝ / ĐÃ THANH LÝ. Các tab phía trên bảng tách máy theo <b>Tốt · Mới hư · Hư</b> (gồm chờ sửa / đang sửa) <b>· Thanh lý</b>. Thêm máy mới: “＋ Thêm dòng” → phần <b>📥 Nhập máy</b> ghi <b>ngày nhập máy</b> và <b>MSNV người nhập</b> (tên lấy từ Danh sách nhân viên; MSNV mới thì điền tên lần đầu) – lưu ở tab “Nhật ký nhập máy PDA”.</dd>
+          <dt>Thống kê PDA</dt><dd>Mỗi máy 1 dòng: <b>Số máy PDA</b> (VD: PDA-20-07 – tự gợi ý theo kho, sửa theo nhãn dán trên máy), kho, IMEI, tên thiết bị, tình trạng, mô tả lỗi, <b>ngày ghi nhận lỗi (ngày hư)</b>, ngày gửi đi sửa, ngày nhận sửa chữa, <b>dự kiến sửa xong</b>. Tình trạng gồm cả CHỜ THANH LÝ / ĐÃ THANH LÝ. Các tab phía trên bảng tách máy theo <b>Tốt · Mới hư · Hư</b> (gồm chờ sửa / đang sửa) <b>· Thanh lý</b>. Thêm máy mới: “＋ Thêm dòng” → phần <b>📥 Nhập máy</b> ghi <b>ngày nhập máy</b> và <b>MSNV người nhập</b> (tên lấy từ Danh sách nhân viên; MSNV mới thì điền tên lần đầu) – lưu ở tab “Nhật ký nhập máy PDA”. Tab <b>Cần đặt</b>: nhập số máy cần có cho từng kho × model → web tính Cần đặt = cần có − máy Tốt.</dd>
           <dt>Cấp phát PDA hằng ngày</dt><dd>Dạng <b>danh sách máy</b> (chỉ máy tình trạng TỐT), chia 2 nhóm <i>Đã cấp phát</i> / <i>Trong kho</i>. Chọn <b>Ca cấp</b>, rồi gõ <b>MSNV</b> (hoặc tên) vào ô “Người nhận” của máy → Enter / “Cấp”. Người mới: điền họ tên + bộ phận 1 lần, web tự lưu vào <b>Danh sách nhân viên</b>; lần sau chỉ cần chọn. Nhận lại: “✓ Trả” (máy bình thường), “⚠ Trả có lỗi” (ghi lỗi, cập nhật Thống kê PDA thành MỚI HƯ), hoặc tích chọn nhiều máy → “Nhận lại máy đã chọn” khi hết ca.</dd>
           <dt>Lịch sử & tần suất cấp PDA</dt><dd>Mỗi lượt cấp được lưu thành 1 dòng ở tab CAP_PHAT_PDA. Tab <b>Lịch sử cấp PDA</b>: lọc theo tuần / tháng / bộ phận, xuất Excel. Tab <b>Tần suất theo bộ phận</b>: số lượt lấy PDA của <b>Sort</b> và <b>In/out</b> (tuần này, tuần trước, tháng này, tháng trước…), trung bình / ngày, biểu đồ theo ngày, nhân viên lấy nhiều nhất; “Sao chép báo cáo” để gửi nhóm.</dd>
           <dt>Báo cáo PDA</dt><dd>Tổng hợp từng kho: tổng máy đang quản lý, hoạt động tốt theo model, hư hỏng (mô tả, ngày hư, dự kiến sửa xong – trễ hạn tô đỏ), chờ sửa / đang bảo hành, chờ thanh lý, cấp phát trong ngày. “Sao chép báo cáo” tạo nội dung sẵn để gửi nhóm.</dd>
@@ -4155,8 +4359,9 @@
         </dl>
         <h4>Kế hoạch (GĐ6) · Event (GĐ7)</h4>
         <dl>
-          <dt>Kế hoạch NVL / CCDC</dt><dd>Chọn kho, tháng / quý, hệ số event ở phần tham số → ra số lượng cần đặt, ngân sách, hạn đặt chậm nhất.</dd>
+          <dt>Kế hoạch NVL / CCDC</dt><dd>Chọn kho, tháng / quý, hệ số event ở phần tham số → ra số lượng cần đặt, ngân sách, hạn đặt chậm nhất. Cột <b>CẦN ĐẶT</b> đứng ngay sau ĐVT và <b>sửa được</b>: bấm vào ô, nhập số thực tế muốn đặt (ô chỉnh tay tô vàng ✎); xóa trống ô → về lại số tự tính. Lọc theo cột số: “&gt; 0”, “= 0”, “✎ chỉnh tay”.</dd>
           <dt>Event</dt><dd>Lịch event và các mốc chuẩn bị; checklist từng việc, cảnh báo việc trễ.</dd>
+          <dt>CCDC đảm bảo</dt><dd>Chọn event + kho. Mã – Tên – ĐVT – Tồn cuối lấy từ Tồn kho CCDC; nhập <b>Nhu cầu sử dụng</b>, <b>Dự phòng</b>, <b>Ghi chú</b>. <b>Đáp ứng</b> = Tồn cuối − Nhu cầu (xanh đủ, đỏ thiếu). Bấm 👁 / ◌ để <b>Hiện / Ẩn</b> – tab “Đang hiện” chỉ còn CCDC ảnh hưởng tới event (nhập nhu cầu là tự hiện).</dd>
         </dl>
       </div></section>
 
@@ -4243,6 +4448,10 @@
     $('#openSheet').href = `https://docs.google.com/spreadsheets/d/${C.SHEET_ID}/edit`;
     $('#syncBadge').onclick = () => { if (state.authFail) showLogin(true); };
     $('#menuBtn').onclick = () => $('#app').classList.toggle('nav-open');
+    // Thu / phóng menu trái (chỉ còn biểu tượng) – nhớ trên máy
+    const applyMini = on => { document.documentElement.classList.toggle('side-mini', on); $('#sideMiniBtn').textContent = on ? '»' : '«'; $('#sideMiniBtn').title = on ? 'Mở rộng menu' : 'Thu gọn menu'; };
+    applyMini(!!LS.get('sideMini', false));
+    $('#sideMiniBtn').onclick = () => { const on = !document.documentElement.classList.contains('side-mini'); LS.set('sideMini', on); applyMini(on); };
     $('#scrim').onclick = () => $('#app').classList.remove('nav-open');
     $('#refreshBtn').onclick = () => { if (state.apiUrl) { flush(); fetchAll(); } else toast('Chưa kết nối Google Sheet – vào Cài đặt để kết nối', 'warn'); };
     $('#drawer').addEventListener('click', e => { if (e.target === $('#drawer') || e.target.closest('[data-close]')) closeDrawer(); });

@@ -116,6 +116,24 @@ git add . && git commit -m "Cập nhật" && git push
 
 ---
 
+## Bản cập nhật V10 (09/12/2026)
+
+**Cách cập nhật (làm 1 lần):**
+1. Dán lại `Code.gs` → 💾 Lưu.
+2. Chọn hàm **`setupV10`** → ▶ Chạy (tạo tab `DM_PDA`, `EV_CCDC`; nếu chưa chạy setupV8 thì tự chạy luôn).
+3. **Triển khai → Quản lý tùy chọn triển khai → ✏️ → Phiên bản mới** (bắt buộc – để sửa được cột CẦN ĐẶT).
+4. Tải lên GitHub: `index.html`, `assets/js/app.js`, `assets/js/config.js`, `assets/css/style.css`, `apps-script/Code.gs`, `README.md`.
+5. Kiểm tra: trang *Phân quyền truy cập* → 🔎 *Kiểm tra phiên bản* phải báo **V10**.
+
+| Mục | Thay đổi |
+|---|---|
+| **Menu trái** | Nút « / » cuối menu: thu nhỏ còn biểu tượng (rê chuột xem tên) / mở rộng lại. Web nhớ lựa chọn. |
+| **Tồn kho NVL / CCDC** | Mặc định sắp **Tồn cuối nhiều nhất**; bấm tiêu đề cột để sắp xếp. Nút **＋ Thêm NVL / CCDC mới** (mã tự gợi ý theo nhóm – chung cửa sổ với “＋ Mã mới” khi nhập phiếu) và **🗑 Xóa mã không dùng** / 🗑 ở dòng tồn = 0 (mã chuyển *Ngừng dùng*, ẩn khỏi tồn kho, lịch sử giữ nguyên). |
+| **Kế hoạch NVL / CCDC** | Cột **CẦN ĐẶT** đứng ngay sau ĐVT và **sửa tay được** (ô tô vàng ✎); xóa trống = về số tự tính. Lọc theo cột số “> 0 / = 0 / ✎ chỉnh tay” cho cả NVL và CCDC. |
+| **Thống kê PDA** | Tab **Cần đặt**: nhập số máy cần có theo kho × model (tab `DM_PDA`) → Cần đặt = cần có − máy Tốt. |
+| **Tổng quan / từng kho** | Bỏ *Bảng so sánh 3 kho*, *Giao dịch nhập / xuất 6 tháng*, *Giao dịch gần đây*. *Trạng thái tồn kho NVL* chỉ tính mã đang có tồn. Tổng quan có thêm *Top xuất 30 ngày* và thẻ **Thiết bị PDA**: Tốt · Mới hư · Hư · Thanh lý · Cần đặt (bấm để mở đúng tab). |
+| **Event → CCDC đảm bảo** (mới) | Chọn event + kho: Mã – Tên – ĐVT – Tồn cuối (từ Tồn kho CCDC), nhập Nhu cầu sử dụng, Dự phòng, Ghi chú; **Đáp ứng** = Tồn cuối − Nhu cầu (xanh / đỏ); **Hiện / Ẩn** từng CCDC. Lưu ở tab `EV_CCDC`. |
+
 ## Bản cập nhật V9 (08/12/2026) – chỉ đổi giao diện menu
 
 **Cách cập nhật:** tải lên GitHub `assets/js/app.js`, `assets/js/config.js`, `assets/css/style.css`, `README.md`. **Không cần** sửa Apps Script hay Google Sheet.

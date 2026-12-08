@@ -47,7 +47,7 @@ function doPost(e) {
 var WRITE_ACTIONS = ['update', 'append', 'appendMany', 'clearRow', 'addColumn', 'upload', 'deleteImage', 'setList', 'backup'];
 var ADMIN_ACTIONS = ['users', 'saveUser', 'deleteUser'];
 
-var SERVER_VERSION = 'V8';   // web dùng để kiểm tra đã "Triển khai phiên bản mới" chưa
+var SERVER_VERSION = 'V10';   // web dùng để kiểm tra đã "Triển khai phiên bản mới" chưa
 
 function handle_(action, p) {
   try {
@@ -586,6 +586,26 @@ var AUTO_SHEETS = {
     lists: { B: KHO_LIST, C: ['Cấp lần đầu', 'Đổi mới', 'Nhập kho', 'Kiểm kê'], F: BO_PHAN_DEFAULT, I: ['Có', 'Không'] },
     dates: ['A'], money: ['J', 'K'], texts: ['D'],
     widths: { C: 120, E: 190, F: 130, G: 130, L: 240, M: 150 }
+  },
+
+  // Thiết bị · ĐỊNH MỨC PDA: số máy cần có theo kho × model → web tính Cần đặt = cần có − máy Tốt
+  DM_PDA: {
+    after: 'NHAP_PDA', rows: 200,
+    title: 'ĐỊNH MỨC PDA (SỐ MÁY CẦN CÓ)',
+    sub: 'Mỗi dòng 1 kho × 1 model. Cần đặt = Số máy cần có − số máy tình trạng TỐT (web tự tính, xem ở Thống kê PDA → tab Cần đặt).',
+    headers: ['Kho', 'Tên thiết bị (model)', 'Số máy cần có', 'Ghi chú', 'Cập nhật lần cuối'],
+    lists: { A: KHO_LIST },
+    widths: { B: 180, D: 240, E: 160 }
+  },
+
+  // Event · CCDC ĐẢM BẢO: nhu cầu CCDC cho từng event × kho, đối chiếu tồn cuối ở TON_KHO_CCDC
+  EV_CCDC: {
+    after: 'CHECKLIST_EVENT', rows: 3000,
+    title: 'CCDC ĐẢM BẢO CHO EVENT',
+    sub: 'Mỗi dòng 1 event × 1 kho × 1 mã CCDC. Đáp ứng = Tồn cuối (TON_KHO_CCDC) − Nhu cầu sử dụng (web tự tính). Hiển thị = Hiện / Ẩn để chỉ theo dõi CCDC cần chú ý.',
+    headers: ['Event', 'Kho', 'Mã CCDC', 'Tên CCDC', 'Nhu cầu sử dụng', 'Dự phòng', 'Ghi chú', 'Hiển thị', 'Cập nhật lần cuối'],
+    lists: { B: KHO_LIST, H: ['Hiện', 'Ẩn'] },
+    widths: { A: 180, D: 220, G: 240, I: 160 }
   }
 };
 
@@ -861,10 +881,32 @@ function dec_(v) {
   return v;
 }
 
+// Cột công thức được phép chỉnh tay cả cột (từ dòng dữ liệu đầu): CẦN ĐẶT của 2 tab Kế hoạch.
+// Ghi số → thay công thức bằng số; ghi trống → chép lại công thức từ dòng gần nhất còn công thức.
+var EDIT_COLS = { KH_NVL_THANG: { col: 11, from: 10 }, KH_CCDC_QUY: { col: 10, from: 10 } };
+function isEditCol_(sh, cell) {
+  var e = EDIT_COLS[sh.getName()];
+  return !!e && cell.getColumn() === e.col && cell.getRow() >= e.from;
+}
 function canWrite_(sh, cell) {
+  if (isEditCol_(sh, cell)) return true;
   if (!cell.getFormula()) return true;
   var allow = PARAM_OVERRIDE[sh.getName()] || [];
   return allow.indexOf(cell.getA1Notation()) >= 0;
+}
+/** Trả ô chỉnh tay về công thức: chép công thức (tương đối) từ dòng gần nhất cùng cột còn công thức */
+function restoreFormula_(sh, cell) {
+  var c = cell.getColumn(), r0 = cell.getRow(), from = EDIT_COLS[sh.getName()].from, last = sh.getLastRow();
+  for (var d = 1; d < Math.max(r0 - from + 1, last - r0 + 1); d++) {
+    var rows = [r0 - d, r0 + d];
+    for (var i = 0; i < 2; i++) {
+      var rr = rows[i]; if (rr < from || rr > last) continue;
+      var src = sh.getRange(rr, c);
+      if (src.getFormula()) { src.copyTo(cell, SpreadsheetApp.CopyPasteType.PASTE_FORMULA, false); return true; }
+    }
+  }
+  cell.clearContent();
+  return false;
 }
 
 /** p.changes = [{row, col, value}] (col là số, bắt đầu từ 1) */
@@ -875,6 +917,11 @@ function update_(p) {
     var cell = sh.getRange(Number(ch.row), Number(ch.col));
     if (!canWrite_(sh, cell)) { skipped.push(cell.getA1Notation()); return; }
     var old = cell.getDisplayValue();
+    if (isEditCol_(sh, cell) && String(ch.value) === '') {
+      restoreFormula_(sh, cell);
+      log_(p, 'Về số tự tính', sh.getName(), cell.getA1Notation(), old, '(công thức)');
+      done++; return;
+    }
     var nv = dec_(ch.value);
     if (nv instanceof Date && !/[dy]/i.test(cell.getNumberFormat())) cell.setNumberFormat('dd/mm/yyyy');
     cell.setValue(nv);
@@ -1341,6 +1388,26 @@ function setupV8() {
     pd.getRange('E5:E204').setDataValidation(listRule_(st));
     out.push('THONG_KE_PDA: dropdown tình trạng ' + st.join(' / '));
   }
+  try { cache_().remove('DEPS'); } catch (e) {}
+  bumpRev_('*');
+  Logger.log(out.join('\n'));
+  return out.join('\n');
+}
+
+/**
+ * CHẠY 1 LẦN cho bản V10 (chọn setupV10 → ▶ Chạy, rồi Triển khai phiên bản mới). Chạy lại vẫn an toàn.
+ *  1. Tạo tab DM_PDA (định mức số máy PDA cần có → web tính "Cần đặt")
+ *  2. Tạo tab EV_CCDC (CCDC đảm bảo cho Event)
+ *  CẦN ĐẶT ở 2 tab Kế hoạch được chỉnh tay trên web (không cần chạy gì thêm).
+ */
+function setupV10() {
+  var ss = ss_(), out = [];
+  if (!ss.getSheetByName('GANG_TAY')) out.push(setupV8());
+  ['DM_PDA', 'EV_CCDC'].forEach(function (n) {
+    var sh = ss.getSheetByName(n);
+    if (!sh) { createAutoSheet_(n); out.push(n + ': đã tạo'); }
+    else { reapplyAuto_(sh, n); out.push(n + ': đã có'); }
+  });
   try { cache_().remove('DEPS'); } catch (e) {}
   bumpRev_('*');
   Logger.log(out.join('\n'));
