@@ -1315,7 +1315,7 @@
       <dt>Thói quen</dt><dd>Đầu ngày xem tab “Quá hạn” và “Hôm nay”. Cuối tuần nhóm theo người phụ trách và rà mục “Dễ bị sót”.</dd></dl>
       <h2>Dành cho Quản lý: Dịch vụ mua ngoài</h2><dl>
       <dt>Dùng khi nào</dt><dd>Mua CCDC không có trong hệ thống kho, hoặc thuê dịch vụ nhà cung cấp: vệ sinh máy lạnh, xịt côn trùng, sửa chữa nhà vệ sinh…</dd>
-      <dt>Thông tin</dt><dd>Mỗi yêu cầu chia 6 phần theo thứ tự: ① Thông tin yêu cầu (nội dung, loại, mức độ, kho, bộ phận yêu cầu) · ② Người thực hiện &amp; tiến độ · ③ Timeline dự kiến · ④ Nhà cung cấp &amp; chi phí · ⑤ Phê duyệt (người duyệt yêu cầu, kết quả duyệt) · ⑥ Giải trình. Bắt buộc: nội dung, bộ phận yêu cầu, người thực hiện, ngày hoàn thành dự kiến; từ bước “Chờ duyệt” trở đi phải có người duyệt.</dd>
+      <dt>Thông tin</dt><dd>Mỗi yêu cầu chia 6 phần theo thứ tự: ① Thông tin yêu cầu (nội dung, loại, mức độ, kho, bộ phận yêu cầu) · ② Người thực hiện &amp; tiến độ · ③ Timeline dự kiến · ④ Nhà cung cấp &amp; chi phí (bảng so sánh báo giá 2–3 NCC, tích ◉ chọn NCC thực hiện; chọn NCC không rẻ nhất phải ghi lý do) · ⑤ Phê duyệt: Vòng duyệt 1 (bắt buộc) và Vòng duyệt 2 (nhập người duyệt vòng 2 nếu cần – duyệt vòng 1 xong chuyển “Chờ duyệt vòng 2”) · ⑥ Giải trình. Bắt buộc: nội dung, bộ phận yêu cầu, người thực hiện, ngày hoàn thành dự kiến; từ bước “Chờ duyệt” trở đi phải có người duyệt.</dd>
       <dt>Ai làm gì</dt><dd><b>Người thực hiện</b> đi báo giá, bấm “Gửi duyệt”, sau khi được duyệt thì “Bắt đầu thực hiện”, “Bàn giao – chờ nghiệm thu”, “Nghiệm thu – Hoàn thành”. <b>Người duyệt yêu cầu</b> xem nội dung, chi phí rồi bấm “Duyệt” hoặc “Từ chối” (từ chối phải ghi lý do ở Giải trình). Chỉ tài khoản có quyền Người duyệt yêu cầu mới thấy nút Duyệt / Từ chối.</dd>
       <dt>Tiến độ</dt><dd>Đang báo giá → Chờ duyệt → Đã duyệt → Đang thực hiện → Chờ nghiệm thu → Hoàn thành (hoặc dừng ở Từ chối / Hủy). Trong chi tiết yêu cầu có nút chuyển sang bước kế tiếp: Duyệt / Từ chối tự ghi ngày duyệt; Nghiệm thu tự ghi ngày hoàn thành thực tế.</dd>
       <dt>Giải trình</dt><dd>Bắt buộc khi yêu cầu quá hạn timeline, hoàn thành trễ, chi phí thực tế vượt dự kiến, bị từ chối hoặc hủy. Tab “Thiếu giải trình” liệt kê các yêu cầu còn thiếu.</dd>
@@ -2608,15 +2608,18 @@
   function gloveStaffTab(body, ctx) {
     const { vs, people } = ctx, edit = canEdit();
     const inDept = people.filter(p => !vs.gd || (p.dept || 'Chưa ghi bộ phận') === vs.gd);
-    const cnt = f => inDept.filter(p => f === 'all' || (f === 'none' && !p.events.length) || (f === 'due' && p.status === 'due') || (f === 'red' && p.reds)).length;
+    // Tuần 1 / 2 / 3: số ngày kể từ lần cấp / đổi gần nhất (0–7 · 8–14 · 15–20); từ ngày 21 = Quá 3 tuần
+    const wk = p => p.days === null || p.status === 'due' ? 0 : p.days <= 7 ? 1 : p.days <= 14 ? 2 : 3;
+    const match = (p, f) => f === 'all' || (f === 'none' && !p.events.length) || (f === 'due' && p.status === 'due') || (f === 'red' && p.reds) || (/^w\d$/.test(f) && wk(p) === +f[1]);
+    const cnt = f => inDept.filter(p => match(p, f)).length;
     body.innerHTML = `
-      <div class="toolbar"><div class="tabs">${[['all', 'Tất cả'], ['none', 'Chưa cấp'], ['due', `Quá ${GT_WARN_DAYS / 7} tuần chưa đổi`], ['red', 'Có truy thu']].map(t => `<button class="tab ${vs.gf === t[0] ? 'active' : ''}" data-gf="${t[0]}">${t[1]} <span class="tcount ${t[0] === 'due' || t[0] === 'red' ? (cnt(t[0]) ? 'c-red' : '') : ''}">${cnt(t[0])}</span></button>`).join('')}</div>
+      <div class="toolbar"><div class="tabs">${[['all', 'Tất cả'], ['none', 'Chưa cấp'], ['w1', 'Tuần 1', 'Nhận / đổi găng trong 0–7 ngày'], ['w2', 'Tuần 2', 'Nhận / đổi găng 8–14 ngày trước'], ['w3', 'Tuần 3', '15–20 ngày – sắp đến hạn đổi'], ['due', `Quá ${GT_WARN_DAYS / 7} tuần chưa đổi`], ['red', 'Có truy thu']].map(t => `<button class="tab ${vs.gf === t[0] ? 'active' : ''}" data-gf="${t[0]}"${t[2] ? ` title="${t[2]}"` : ''}>${t[1]} <span class="tcount ${t[0] === 'due' || t[0] === 'red' ? (cnt(t[0]) ? 'c-red' : '') : ''}">${cnt(t[0])}</span></button>`).join('')}</div>
         <div class="right gt-legend"><span class="gt-d first">Cấp lần đầu</span><span class="gt-d green">Đổi – có găng cũ</span><span class="gt-d red">Đổi – không có găng cũ</span></div></div>
       <div class="toolbar"><div class="search" style="flex:1"><input class="input" id="gq" placeholder="Tìm họ tên, MSNV, bộ phận, vị trí…" value="${esc(vs.gq || '')}"></div></div>
       <div id="gTbl"></div>`;
     const draw = () => {
       const q = (vs.gq || '').trim().toLowerCase();
-      const L = inDept.filter(p => (vs.gf === 'all' || (vs.gf === 'none' && !p.events.length) || (vs.gf === 'due' && p.status === 'due') || (vs.gf === 'red' && p.reds))
+      const L = inDept.filter(p => match(p, vs.gf)
         && (!q || `${p.name} ${p.msnv} ${p.dept} ${p.pos || ''}`.toLowerCase().includes(q)))
         .sort((a, b) => ({ due: 0, none: 1, ok: 2 }[a.status] - { due: 0, none: 1, ok: 2 }[b.status]) || (b.days || 0) - (a.days || 0) || a.name.localeCompare(b.name, 'vi'));
       $('#gTbl').innerHTML = L.length ? `<div class="tbl-wrap"><table class="tbl gt"><thead><tr><th>Nhân viên</th><th>Bộ phận</th><th>Vị trí</th><th>Lịch sử cấp / đổi</th><th class="num">Lần gần nhất</th><th class="num">Truy thu</th><th></th></tr></thead><tbody>
@@ -3641,14 +3644,18 @@
    * (nhánh dừng: Từ chối / Hủy). Giải trình bắt buộc khi quá hạn / trễ, vượt chi phí, từ chối hoặc hủy. */
   const DVS = 'DV_MUA_NGOAI';
   const DV = { id: 1, date: 2, kho: 3, type: 4, level: 5, title: 6, detail: 7, dept: 8, req: 9, handler: 10, approver: 11,
-    stage: 12, apprAt: 13, start: 14, due: 15, doneAt: 16, vendor: 17, est: 18, cost: 19, explain: 20, docs: 21, dueState: 22, upd: 23 };
-  const DV_NCOL = 23;
+    stage: 12, apprAt: 13, start: 14, due: 15, doneAt: 16, vendor: 17, est: 18, cost: 19, explain: 20, docs: 21, dueState: 22, upd: 23,
+    // V11: so sánh nhà cung cấp (X–AC), lý do chọn (AD), vòng duyệt 2 (AE–AG)
+    v1: 24, q1: 25, v2: 26, q2: 27, v3: 28, q3: 29, why: 30, appr2: 31, res2: 32, appr2At: 33 };
+  const DV_NCOL = 33;
+  const DV_WAIT2 = 'Chờ duyệt vòng 2';
+  const dvWaiting = s => s === 'Chờ duyệt' || s === DV_WAIT2;
   const DV_FLOW = ['Đang báo giá', 'Chờ duyệt', 'Đã duyệt', 'Đang thực hiện', 'Chờ nghiệm thu', 'Hoàn thành'];
   const DV_STOP = ['Từ chối', 'Hủy'];
-  const DV_STAGES = [...DV_FLOW, ...DV_STOP];
+  const DV_STAGES = ['Đang báo giá', 'Chờ duyệt', DV_WAIT2, ...DV_FLOW.slice(2), ...DV_STOP];
   const DV_TYPES = ['Dịch vụ', 'CCDC ngoài hệ thống', 'Sửa chữa', 'Khác'];
   const DV_LEVELS = ['Khẩn cấp', 'Cao', 'Bình thường'];
-  const dvStageCls = s => s === 'Hoàn thành' ? 'green' : DV_STOP.includes(s) ? '' : s === 'Chờ duyệt' ? 'amber' : s === 'Đang báo giá' ? 'blue' : 'brand';
+  const dvStageCls = s => s === 'Hoàn thành' ? 'green' : DV_STOP.includes(s) ? '' : dvWaiting(s) ? 'amber' : s === 'Đang báo giá' ? 'blue' : 'brand';
   const money = n => n ? Math.round(n).toLocaleString('vi-VN') + ' đ' : '—';
 
   function dvList() {
@@ -3661,7 +3668,9 @@
       const x = { r, id: g(DV.id), date: d(DV.date), kho: g(DV.kho) || 'Chung', type: g(DV.type), level: g(DV.level) || 'Bình thường', title: title || '(chưa có nội dung)',
         detail: g(DV.detail), dept: g(DV.dept), req: g(DV.req), handler: g(DV.handler), approver: g(DV.approver), stage, apprAt: d(DV.apprAt),
         start: d(DV.start), due: d(DV.due), doneAt: d(DV.doneAt), vendor: g(DV.vendor), est: num(val(DVS, r, DV.est) || 0), cost: num(val(DVS, r, DV.cost) || 0),
-        explain: g(DV.explain), docs: g(DV.docs), upd: g(DV.upd) };
+        explain: g(DV.explain), docs: g(DV.docs), upd: g(DV.upd),
+        quotes: [[g(DV.v1), val(DVS, r, DV.q1)], [g(DV.v2), val(DVS, r, DV.q2)], [g(DV.v3), val(DVS, r, DV.q3)]].map(([n, q]) => ({ name: n.trim(), price: q === '' || q == null ? '' : num(q) || 0 })),
+        why: g(DV.why), appr2: g(DV.appr2).trim(), res2: g(DV.res2), appr2At: d(DV.appr2At) };
       x.closed = stage === 'Hoàn thành' || DV_STOP.includes(stage);
       const t0 = today0();
       x.left = x.due ? Math.round((x.due - t0) / 86400000) : null;
@@ -3678,7 +3687,7 @@
     const L = dvList().filter(x => !k || x.kho === k || x.kho === 'Chung');
     const doneM = L.filter(x => x.stage === 'Hoàn thành' && x.doneAt && x.doneAt >= m0);
     return {
-      open: L.filter(x => !x.closed).length, wait: L.filter(x => x.stage === 'Chờ duyệt').length, late: L.filter(x => x.late).length,
+      open: L.filter(x => !x.closed).length, wait: L.filter(x => dvWaiting(x.stage)).length, late: L.filter(x => x.late).length,
       soon: L.filter(x => !x.closed && x.left !== null && x.left >= 0 && x.left <= 3).length, explain: L.filter(x => x.needExplain).length,
       doneM: doneM.length, onTime: doneM.filter(x => !x.lateDone).length, costM: doneM.reduce((a, x) => a + (x.cost || x.est), 0),
       pipeline: L.filter(x => !x.closed).reduce((a, x) => a + (x.cost || x.est), 0)
@@ -3737,7 +3746,7 @@
     const q = vs.q.trim().toLowerCase();
     return list.filter(x => {
       if (vs.tab === 'open' && x.closed) return false;
-      if (vs.tab === 'wait' && x.stage !== 'Chờ duyệt') return false;
+      if (vs.tab === 'wait' && !dvWaiting(x.stage)) return false;
       if (vs.tab === 'late' && !x.late) return false;
       if (vs.tab === 'explain' && !x.needExplain) return false;
       if (vs.tab === 'done' && x.stage !== 'Hoàn thành') return false;
@@ -3764,7 +3773,7 @@
 
   function dvSteps(stage) {
     if (DV_STOP.includes(stage)) return `<span class="chip">${esc(stage)}</span>`;
-    const i = DV_FLOW.indexOf(stage);
+    const i = stage === DV_WAIT2 ? 1 : DV_FLOW.indexOf(stage);
     return `<span class="steps" title="${esc(stage)} (${i + 1}/${DV_FLOW.length})">${DV_FLOW.map((_, j) => `<i class="${j < i ? 'done' : j === i ? 'cur' : ''}"></i>`).join('')}</span>`;
   }
 
@@ -3792,7 +3801,7 @@
         <div class="tmeta dv-people">
           <span title="Bộ phận yêu cầu">🏢 ${esc(x.dept || '—')}</span>
           <span title="Người thực hiện">🛠 Thực hiện: ${x.handler ? esc(x.handler) : '<b class="late">chưa có</b>'}</span>
-          <span title="Người duyệt yêu cầu">✅ Duyệt: ${esc(x.approver || "—")}${x.apprAt && !["Đang báo giá", "Chờ duyệt"].includes(x.stage) ? " · " + dmy(isoOf(x.apprAt)) : ""}</span>
+          <span title="Người duyệt yêu cầu">✅ Duyệt: ${esc(x.approver || "—")}${x.apprAt && !["Đang báo giá", "Chờ duyệt"].includes(x.stage) ? " · " + dmy(isoOf(x.apprAt)) : ""}${x.appr2 ? ` → vòng 2: ${esc(x.appr2)}${x.res2 ? " (" + esc(x.res2) + ")" : x.stage === DV_WAIT2 ? " (đang chờ)" : ""}` : ""}</span>
           ${x.vendor ? `<span title="Nhà cung cấp">🏷 ${esc(x.vendor)}</span>` : ''}
           ${imgs ? `<span>📷 ${imgs}</span>` : ''}
           ${x.needExplain ? '<span class="chip red">Thiếu giải trình</span>' : ''}
@@ -3818,8 +3827,11 @@
     const x = r ? dvList().find(i => i.r === r) : null, isNew = !x;
     const k = state.kho === 'ALL' ? 'Chung' : state.kho;
     const iso = d => d ? isoOf(d) : '';
-    const v = x ? { ...x, date: iso(x.date), start: iso(x.start), due: iso(x.due), doneAt: iso(x.doneAt), apprAt: iso(x.apprAt) }
-      : { date: isoOf(new Date()), kho: k, type: 'Dịch vụ', level: 'Bình thường', title: '', detail: '', dept: '', req: state.user || '', handler: '', approver: '', stage: 'Đang báo giá', apprAt: '', start: '', due: '', doneAt: '', vendor: '', est: '', cost: '', explain: '', docs: '' };
+    const v = x ? { ...x, date: iso(x.date), start: iso(x.start), due: iso(x.due), doneAt: iso(x.doneAt), apprAt: iso(x.apprAt), appr2At: iso(x.appr2At), quotes: x.quotes.map(q => ({ ...q })) }
+      : { date: isoOf(new Date()), kho: k, type: 'Dịch vụ', level: 'Bình thường', title: '', detail: '', dept: '', req: state.user || '', handler: '', approver: '', stage: 'Đang báo giá', apprAt: '', start: '', due: '', doneAt: '', vendor: '', est: '', cost: '', explain: '', docs: '',
+        quotes: [0, 1, 2].map(() => ({ name: '', price: '' })), why: '', appr2: '', res2: '', appr2At: '' };
+    // Yêu cầu cũ (trước V11) chỉ có 1 nhà cung cấp → đưa vào dòng NCC 1 của bảng so sánh
+    if (!v.quotes.some(q => q.name) && v.vendor) v.quotes[0] = { name: v.vendor, price: v.est || '' };
     const edit = canEdit(), appr = canApprove();
     const ro = edit ? '' : 'disabled';
     const names = f => [...new Set(dvList().map(i => i[f]).filter(Boolean))];
@@ -3827,9 +3839,11 @@
     const dl = (id, list) => `<datalist id="${id}">${list.map(o => `<option value="${esc(o)}">`).join('')}</datalist>`;
     const opt = (list, cur) => list.map(o => `<option ${o === cur ? 'selected' : ''}>${esc(o)}</option>`).join('') + (cur && !list.includes(cur) ? `<option selected>${esc(cur)}</option>` : '');
     const inp = (id, val, extra = '') => `<input class="input" id="${id}" value="${esc(val == null ? '' : val)}" ${extra} ${ro}>`;
-    const stage = v.stage, flowIdx = DV_FLOW.indexOf(stage);
+    const stage = v.stage, two = !!v.appr2 || stage === DV_WAIT2;
+    const flow = two ? ['Đang báo giá', 'Chờ duyệt vòng 1', DV_WAIT2, ...DV_FLOW.slice(2)] : DV_FLOW;
+    const flowIdx = two ? (stage === 'Chờ duyệt' ? 1 : flow.indexOf(stage)) : DV_FLOW.indexOf(stage);
     const stepBar = DV_STOP.includes(stage) ? `<div class="dv-stop chip ${stage === 'Từ chối' ? 'red' : ''}">${esc(stage)}</div>`
-      : `<ol class="stepper">${DV_FLOW.map((s, j) => `<li class="${j < flowIdx ? 'done' : j === flowIdx ? 'cur' : ''}"><span>${j + 1}</span>${esc(s)}</li>`).join('')}</ol>`;
+      : `<ol class="stepper">${flow.map((s, j) => `<li class="${j < flowIdx ? 'done' : j === flowIdx ? 'cur' : ''}"><span>${j + 1}</span>${esc(s)}</li>`).join('')}</ol>`;
 
     // Nút chuyển bước – phần Thực hiện (người chỉnh sửa)
     const execBtns = !x || !edit ? [] : ({
@@ -3838,21 +3852,34 @@
       'Chờ nghiệm thu': [['✓ Nghiệm thu – Hoàn thành', 'Hoàn thành', 'primary']],
       'Hủy': [['↺ Mở lại yêu cầu', 'Đang báo giá', '']]
     }[stage] || []).concat(!x.closed ? [['Hủy yêu cầu', 'Hủy', 'danger']] : []);
-    // Phần Phê duyệt
-    let apprState, apprBtns = [];
+    // Phần Phê duyệt – Vòng duyệt 1 (bắt buộc) và Vòng duyệt 2 (khi có Người duyệt vòng 2)
+    // Nút duyệt dùng mã R1_OK / R1_NO / R2_OK / R2_NO, save() đổi thành tiến độ + ô kết quả tương ứng
+    let apprState, apprBtns = [], appr2State, appr2Btns = [];
+    const r2Rejected = stage === 'Từ chối' && v.res2 === 'Từ chối';
     if (stage === 'Đang báo giá') {
       apprState = '<span class="chip">Chưa gửi duyệt</span>';
       if (x && edit) apprBtns.push(['📨 Gửi duyệt', 'Chờ duyệt', 'primary']);
     } else if (stage === 'Chờ duyệt') {
-      apprState = '<span class="chip amber">Chờ duyệt</span>';
-      if (appr) apprBtns.push(['✓ Duyệt', 'Đã duyệt', 'primary'], ['✕ Từ chối', 'Từ chối', 'danger']);
-    } else if (stage === 'Từ chối') {
+      apprState = '<span class="chip amber">Chờ duyệt vòng 1</span>';
+      if (appr) apprBtns.push([`✓ Duyệt vòng 1${v.appr2 ? ' → chuyển vòng 2' : ''}`, 'R1_OK', 'primary'], ['✕ Từ chối', 'R1_NO', 'danger']);
+    } else if (stage === 'Từ chối' && !r2Rejected) {
       apprState = `<span class="chip red">Từ chối${v.apprAt ? ' · ' + dmy(v.apprAt) : ''}</span>`;
-      if (edit) apprBtns.push(['↺ Gửi duyệt lại', 'Chờ duyệt', '']);
     } else if (stage === 'Hủy') apprState = '<span class="chip">Đã hủy</span>';
     else apprState = `<span class="chip green">✓ Đã duyệt${v.apprAt ? ' · ' + dmy(v.apprAt) : ''}</span>`;
-    const apprNote = stage === 'Chờ duyệt' && !appr ? `<div class="note-line">Đang chờ <b>${esc(v.approver || 'người duyệt')}</b> duyệt. Chỉ tài khoản có quyền <b>Người duyệt yêu cầu</b> mới Duyệt / Từ chối được.</div>` : '';
-    const approverLocked = !edit || ['Đã duyệt', 'Đang thực hiện', 'Chờ nghiệm thu', 'Hoàn thành'].includes(stage);
+    if (stage === 'Từ chối' && edit) (r2Rejected ? appr2Btns : apprBtns).push(['↺ Gửi duyệt lại', 'Chờ duyệt', '']);
+    if (stage === DV_WAIT2) {
+      appr2State = '<span class="chip amber">Chờ duyệt vòng 2</span>';
+      if (appr) appr2Btns.push(['✓ Duyệt vòng 2', 'R2_OK', 'primary'], ['✕ Từ chối', 'R2_NO', 'danger']);
+    } else if (v.res2) appr2State = `<span class="chip ${v.res2 === 'Từ chối' ? 'red' : 'green'}">${v.res2 === 'Từ chối' ? 'Từ chối' : '✓ Đã duyệt'}${v.appr2At ? ' · ' + dmy(v.appr2At) : ''}</span>`;
+    else appr2State = v.appr2 ? '<span class="chip">Chờ vòng 1 duyệt xong</span>' : '<span class="chip">Không cần vòng 2</span>';
+    const waitNote = who => `<div class="note-line">Đang chờ <b>${esc(who || 'người duyệt')}</b> duyệt. Chỉ tài khoản có quyền <b>Người duyệt yêu cầu</b> mới Duyệt / Từ chối được.</div>`;
+    const apprNote = stage === 'Chờ duyệt' && !appr ? waitNote(v.approver) : '';
+    const appr2Note = stage === DV_WAIT2 && !appr ? waitNote(v.appr2) : '';
+    const approverLocked = !edit || [DV_WAIT2, 'Đã duyệt', 'Đang thực hiện', 'Chờ nghiệm thu', 'Hoàn thành'].includes(stage);
+    const approver2Locked = !edit || ['Đã duyệt', 'Đang thực hiện', 'Chờ nghiệm thu', 'Hoàn thành'].includes(stage);
+    // So sánh nhà cung cấp: NCC đang chọn = ô "Nhà cung cấp" (Q); rẻ nhất được đánh dấu
+    const prices = v.quotes.filter(q => q.name && q.price !== '' && q.price > 0).map(q => q.price);
+    const cheapest = prices.length > 1 ? Math.min(...prices) : null;
     const btnHtml = list => list.map(b => `<button type="button" class="btn ${b[2]}" data-stage="${esc(b[1])}">${b[0]}</button>`).join('');
 
     const body = `
@@ -3873,7 +3900,7 @@
       <div class="sec-title">② Người thực hiện &amp; tiến độ</div>
       <div class="form">
         <div class="field"><label for="dvHandler">Người thực hiện <span class="req">*</span></label>${inp('dvHandler', v.handler, 'list="dvHL" placeholder="Người đi báo giá, làm việc với NCC"')}${dl('dvHL', names('handler'))}</div>
-        <div class="field"><label>Tiến độ hiện tại</label><div class="ro"><span class="chip ${dvStageCls(stage)}">${esc(stage)}</span>${flowIdx >= 0 ? ` <span class="muted">bước ${flowIdx + 1}/${DV_FLOW.length}</span>` : ''}</div></div>
+        <div class="field"><label>Tiến độ hiện tại</label><div class="ro"><span class="chip ${dvStageCls(stage)}">${esc(stage)}</span>${flowIdx >= 0 ? ` <span class="muted">bước ${flowIdx + 1}/${flow.length}</span>` : ''}</div></div>
       </div>
       ${execBtns.length ? `<div class="sec-actions">${btnHtml(execBtns)}</div>` : ''}
 
@@ -3885,8 +3912,19 @@
       </div>
 
       <div class="sec-title">④ Nhà cung cấp &amp; chi phí</div>
+      <div class="ncc-cmp">
+        <div class="ncc-head"><b>So sánh báo giá</b> <span class="muted">– nên có 2–3 nhà cung cấp; tích ◉ để chọn NCC thực hiện (tự điền Nhà cung cấp &amp; Chi phí dự kiến)</span></div>
+        <table class="tbl ncc"><thead><tr><th class="ck">Chọn</th><th>Nhà cung cấp</th><th class="num">Báo giá (VNĐ)</th><th class="num">So với rẻ nhất</th></tr></thead><tbody>
+        ${v.quotes.map((q, i) => `<tr data-q="${i}">
+          <td class="ck"><input type="radio" name="dvPick" value="${i}" ${q.name && q.name === v.vendor ? 'checked' : ''} ${ro}></td>
+          <td><input class="input ncc-n" value="${esc(q.name)}" list="dvVL" placeholder="NCC ${i + 1} – tên, SĐT" ${ro}></td>
+          <td class="num"><input class="input ncc-p" type="number" min="0" step="1000" value="${q.price === '' ? '' : q.price}" ${ro}></td>
+          <td class="num ncc-diff">${q.price !== '' && q.price > 0 && cheapest !== null ? (q.price === cheapest ? '<span class="chip green">Rẻ nhất</span>' : `<span class="c-red">+${(q.price - cheapest).toLocaleString('vi-VN')}</span>`) : ''}</td></tr>`).join('')}
+        </tbody></table>${dl('dvVL', names('vendor'))}
+        <div class="field full" style="margin-top:8px"><label for="dvWhy">Lý do chọn nhà cung cấp <span class="muted" style="font-weight:500">(bắt buộc nếu không chọn NCC rẻ nhất)</span></label>${inp('dvWhy', v.why, 'placeholder="VD: giao nhanh hơn, bảo hành 12 tháng, đã làm tốt lần trước…"')}</div>
+      </div>
       <div class="form">
-        <div class="field full"><label for="dvVendor">Nhà cung cấp</label>${inp('dvVendor', v.vendor, 'list="dvVL" placeholder="Tên đơn vị, số điện thoại"')}${dl('dvVL', names('vendor'))}</div>
+        <div class="field full"><label for="dvVendor">Nhà cung cấp thực hiện</label>${inp('dvVendor', v.vendor, 'list="dvVL" placeholder="Tên đơn vị, số điện thoại"')}</div>
         <div class="field"><label for="dvEst">Chi phí dự kiến (VNĐ)</label>${inp('dvEst', v.est || '', 'type="number" min="0" step="1000"')}</div>
         <div class="field"><label for="dvCost">Chi phí thực tế (VNĐ)</label>${inp('dvCost', v.cost || '', 'type="number" min="0" step="1000"')}</div>
         <div class="field full"><label for="dvDocs">Chứng từ / số phiếu</label>${inp('dvDocs', v.docs, 'placeholder="Số phiếu QLNS, hóa đơn, link báo giá…"')}</div>
@@ -3894,12 +3932,22 @@
 
       <div class="sec-title">⑤ Phê duyệt</div>
       <div class="appr-box">
+        <div class="appr-round">Vòng duyệt 1</div>
         <div class="form" style="margin:0">
-          <div class="field"><label for="dvAppr">Người duyệt yêu cầu</label><input class="input" id="dvAppr" value="${esc(v.approver)}" list="dvAL" placeholder="Chọn người duyệt" ${approverLocked ? 'disabled' : ''}>${dl('dvAL', approverNames)}</div>
-          <div class="field"><label>Kết quả duyệt</label><div class="ro">${apprState}</div></div>
+          <div class="field"><label for="dvAppr">Người duyệt vòng 1</label><input class="input" id="dvAppr" value="${esc(v.approver)}" list="dvAL" placeholder="Chọn người duyệt" ${approverLocked ? 'disabled' : ''}>${dl('dvAL', approverNames)}</div>
+          <div class="field"><label>Kết quả vòng 1</label><div class="ro">${apprState}</div></div>
         </div>
         ${apprNote}
         ${apprBtns.length ? `<div class="row2">${btnHtml(apprBtns)}</div>` : ''}
+      </div>
+      <div class="appr-box mt">
+        <div class="appr-round">Vòng duyệt 2 <span class="muted" style="font-weight:500">(để trống người duyệt nếu chỉ cần 1 vòng)</span></div>
+        <div class="form" style="margin:0">
+          <div class="field"><label for="dvAppr2">Người duyệt vòng 2</label><input class="input" id="dvAppr2" value="${esc(v.appr2)}" list="dvAL" placeholder="VD: Trưởng cụm" ${approver2Locked ? 'disabled' : ''}></div>
+          <div class="field"><label>Kết quả vòng 2</label><div class="ro">${appr2State}</div></div>
+        </div>
+        ${appr2Note}
+        ${appr2Btns.length ? `<div class="row2">${btnHtml(appr2Btns)}</div>` : ''}
       </div>
 
       <div class="sec-title">⑥ Giải trình <span class="muted" style="font-weight:500;font-size:12px">(bắt buộc khi quá hạn, xong trễ, vượt chi phí, từ chối hoặc hủy)</span></div>
@@ -3909,7 +3957,7 @@
         <label class="upload mt need-edit" id="upl"><input type="file" accept="image/*" multiple id="imgInput"><b>Bấm để chọn ảnh</b> hoặc kéo thả vào đây<br><small>Trên điện thoại có thể chụp trực tiếp · ảnh tự nén ≤ 1600px</small></label>` : ''}`;
     openDrawer(isNew ? 'Yêu cầu dịch vụ / mua ngoài mới' : 'Chi tiết yêu cầu', body,
       `${x ? '<button class="btn danger need-edit" id="dvDel" title="Xóa yêu cầu">🗑</button>' : ''}<span style="flex:1"></span><button class="btn" data-close>Đóng</button><button class="btn primary need-edit" id="dvSave">${isNew ? '＋ Tạo yêu cầu' : '💾 Lưu'}</button>`);
-    ['dvTitle', 'dvDept', 'dvHandler', 'dvDue', 'dvExplain', 'dvAppr'].forEach(id => $('#' + id).addEventListener('input', e => e.target.classList.remove('bad')));
+    ['dvTitle', 'dvDept', 'dvHandler', 'dvDue', 'dvExplain', 'dvAppr', 'dvWhy'].forEach(id => $('#' + id).addEventListener('input', e => e.target.classList.remove('bad')));
 
     const fail = (miss) => {
       $$('#drawerBody .bad').forEach(el => el.classList.remove('bad'));
@@ -3926,7 +3974,7 @@
         enqueue('append', { sheet: DVS, values, dataStart: 5, lastCol: DV_NCOL });
         toast(`Đã tạo yêu cầu ${f[DV.id]}`);
       } else {
-        const dateCols = [DV.date, DV.apprAt, DV.start, DV.due, DV.doneAt];
+        const dateCols = [DV.date, DV.apprAt, DV.start, DV.due, DV.doneAt, DV.appr2At];
         const changes = Object.keys(f).filter(c => String(f[c]) !== String(inputValue(val(DVS, x.r, +c), dateCols.includes(+c) ? { t: 'date' } : { t: 'text' })))
           .map(c => ({ row: x.r, col: +c, value: f[c] }));
         if (changes.some(ch => ch.col !== DV.upd)) { enqueue('update', { sheet: DVS, changes }); toast(label || 'Đã lưu yêu cầu'); }
@@ -3935,40 +3983,61 @@
       return true;
     };
 
+    // Nút duyệt: R1_OK / R1_NO (vòng 1), R2_OK / R2_NO (vòng 2) → tiến độ + ô kết quả
+    const today = () => isoOf(new Date());
+    const apprFields = token => {
+      const appr2 = ($('#dvAppr2') && $('#dvAppr2').value.trim()) || v.appr2;
+      if (token === 'R1_OK') return { [DV.stage]: appr2 ? DV_WAIT2 : 'Đã duyệt', [DV.apprAt]: today(), [DV.approver]: ($('#dvAppr').value.trim() || v.approver || state.user || ''), [DV.appr2]: appr2 };
+      if (token === 'R1_NO') return { [DV.stage]: 'Từ chối', [DV.apprAt]: today(), [DV.approver]: ($('#dvAppr').value.trim() || v.approver || state.user || '') };
+      if (token === 'R2_OK') return { [DV.stage]: 'Đã duyệt', [DV.res2]: 'Đã duyệt', [DV.appr2At]: today(), [DV.appr2]: appr2 || state.user || '' };
+      if (token === 'R2_NO') return { [DV.stage]: 'Từ chối', [DV.res2]: 'Từ chối', [DV.appr2At]: today(), [DV.appr2]: appr2 || state.user || '' };
+      return null;
+    };
+    const APPR_MSG = { R1_OK: '✓ Đã duyệt vòng 1', R1_NO: 'Đã từ chối ở vòng 1', R2_OK: '✓ Đã duyệt vòng 2 – yêu cầu được duyệt', R2_NO: 'Đã từ chối ở vòng 2' };
+
     // Người duyệt chỉ có quyền xem: chỉ ghi các ô duyệt (Apps Script cũng kiểm tra lại)
-    const saveApprovalOnly = (newStage) => {
+    const saveApprovalOnly = token => {
       const explain = $('#dvExplain').value.trim();
-      if (newStage === 'Từ chối' && !explain) return fail([['dvExplain', 'giải trình (lý do từ chối)']]);
-      const f = { [DV.stage]: newStage, [DV.apprAt]: isoOf(new Date()), [DV.approver]: v.approver || state.user || '', [DV.explain]: explain };
-      return commit(f, newStage === 'Đã duyệt' ? '✓ Đã duyệt yêu cầu' : 'Đã từ chối yêu cầu');
+      if (/_NO$/.test(token) && !explain) return fail([['dvExplain', 'giải trình (lý do từ chối)']]);
+      const f = { ...apprFields(token), [DV.explain]: explain };
+      if (token === 'R1_OK') delete f[DV.appr2];
+      return commit(f, APPR_MSG[token]);
     };
 
     const save = (forceStage) => {
-      if (forceStage && (forceStage === 'Đã duyệt' || forceStage === 'Từ chối')) {
+      const token = /^R[12]_(OK|NO)$/.test(forceStage || '') ? forceStage : null;
+      if (token) {
         if (!appr) { toast('Chỉ Người duyệt yêu cầu mới được Duyệt / Từ chối', 'err'); return false; }
-        if (!edit) return saveApprovalOnly(forceStage);
+        if (!edit) return saveApprovalOnly(token);
       }
       if (!edit) { toast('Tài khoản của bạn chỉ có quyền xem', 'warn'); return false; }
       const $v = id => $('#' + id).value.trim();
+      const quotes = $$('#drawerBody .ncc tr[data-q]').map(tr => ({ name: $('.ncc-n', tr).value.trim(), price: $('.ncc-p', tr).value === '' ? '' : Number($('.ncc-p', tr).value) }));
       const f = {
         [DV.date]: $v('dvDate'), [DV.kho]: $v('dvKho'), [DV.type]: $v('dvType'), [DV.level]: $v('dvLevel'), [DV.title]: $v('dvTitle'), [DV.detail]: $v('dvDetail'),
-        [DV.dept]: $v('dvDept'), [DV.req]: $v('dvReq'), [DV.handler]: $v('dvHandler'), [DV.approver]: $v('dvAppr'), [DV.stage]: forceStage || stage,
+        [DV.dept]: $v('dvDept'), [DV.req]: $v('dvReq'), [DV.handler]: $v('dvHandler'), [DV.approver]: $v('dvAppr'), [DV.stage]: token ? stage : (forceStage || stage),
         [DV.apprAt]: v.apprAt || '', [DV.start]: $v('dvStart'), [DV.due]: $v('dvDue'), [DV.doneAt]: $v('dvDone'), [DV.vendor]: $v('dvVendor'),
-        [DV.est]: $v('dvEst') === '' ? '' : Number($v('dvEst')), [DV.cost]: $v('dvCost') === '' ? '' : Number($v('dvCost')), [DV.explain]: $v('dvExplain'), [DV.docs]: $v('dvDocs')
+        [DV.est]: $v('dvEst') === '' ? '' : Number($v('dvEst')), [DV.cost]: $v('dvCost') === '' ? '' : Number($v('dvCost')), [DV.explain]: $v('dvExplain'), [DV.docs]: $v('dvDocs'),
+        [DV.v1]: quotes[0].name, [DV.q1]: quotes[0].price, [DV.v2]: quotes[1].name, [DV.q2]: quotes[1].price, [DV.v3]: quotes[2].name, [DV.q3]: quotes[2].price,
+        [DV.why]: $v('dvWhy'), [DV.appr2]: $v('dvAppr2'), [DV.res2]: v.res2 || '', [DV.appr2At]: v.appr2At || ''
       };
-      const st = f[DV.stage], today = isoOf(new Date());
+      if (token) Object.assign(f, apprFields(token));
+      const st = f[DV.stage];
       // Tự điền theo bước
-      if (st === 'Đã duyệt' || st === 'Từ chối') { f[DV.apprAt] = today; if (!f[DV.approver]) f[DV.approver] = state.user || ''; }
-      if (forceStage === 'Chờ duyệt' && stage === 'Từ chối') f[DV.apprAt] = '';   // gửi duyệt lại
-      if (st === 'Hoàn thành' && !f[DV.doneAt]) f[DV.doneAt] = today;
-      if (st === 'Đang thực hiện' && !f[DV.start]) f[DV.start] = today;
+      if (forceStage === 'Chờ duyệt' && stage === 'Từ chối') { f[DV.apprAt] = ''; f[DV.res2] = ''; f[DV.appr2At] = ''; }   // gửi duyệt lại từ đầu
+      if (st === 'Hoàn thành' && !f[DV.doneAt]) f[DV.doneAt] = today();
+      if (st === 'Đang thực hiện' && !f[DV.start]) f[DV.start] = today();
       // Kiểm tra bắt buộc
       const miss = [];
       if (!f[DV.title]) miss.push(['dvTitle', 'nội dung yêu cầu']);
       if (!f[DV.dept]) miss.push(['dvDept', 'bộ phận yêu cầu']);
       if (!f[DV.handler]) miss.push(['dvHandler', 'người thực hiện']);
       if (!f[DV.due] && !DV_STOP.includes(st)) miss.push(['dvDue', 'hoàn thành dự kiến']);
-      if (DV_FLOW.indexOf(st) >= 1 && !f[DV.approver]) miss.push(['dvAppr', 'người duyệt yêu cầu']);
+      if ((DV_FLOW.indexOf(st) >= 1 || st === DV_WAIT2) && !f[DV.approver]) miss.push(['dvAppr', 'người duyệt vòng 1']);
+      // So sánh NCC: chọn NCC không phải rẻ nhất → phải ghi lý do
+      const priced = quotes.filter(q => q.name && q.price > 0), minP = priced.length > 1 ? Math.min(...priced.map(q => q.price)) : null;
+      const chosen = quotes.find(q => q.name && q.name === f[DV.vendor]);
+      if (minP !== null && chosen && chosen.price > minP && !f[DV.why]) miss.push(['dvWhy', 'lý do chọn NCC (không phải báo giá rẻ nhất)']);
       const due = f[DV.due] ? toDate(f[DV.due]) : null, done = f[DV.doneAt] ? toDate(f[DV.doneAt]) : null;
       const reasons = [];
       if (DV_STOP.includes(st)) reasons.push(st.toLowerCase());
@@ -3977,10 +4046,21 @@
       if (f[DV.est] && f[DV.cost] && f[DV.cost] > f[DV.est]) reasons.push('chi phí thực tế vượt dự kiến');
       if (reasons.length && !f[DV.explain]) miss.push(['dvExplain', 'giải trình (' + reasons.join(', ') + ')']);
       if (miss.length) return fail(miss);
-      const labels = { 'Chờ duyệt': '📨 Đã gửi duyệt', 'Đã duyệt': '✓ Đã duyệt yêu cầu', 'Từ chối': 'Đã từ chối yêu cầu', 'Hủy': 'Đã hủy yêu cầu' };
+      if (forceStage === 'Chờ duyệt' && priced.length < 2 && !confirm(`Mới có ${priced.length} báo giá nhà cung cấp.\nNên so sánh 2–3 nhà cung cấp trước khi gửi duyệt.\n\nVẫn gửi duyệt?`)) return false;
+      const labels = { 'Chờ duyệt': '📨 Đã gửi duyệt', 'Hủy': 'Đã hủy yêu cầu', ...APPR_MSG };
       return commit(f, forceStage ? (labels[forceStage] || `Đã chuyển sang “${forceStage}”`) : '');
     };
-    $('#dvSave').onclick = () => save();
+    // Bảng so sánh: tích chọn NCC → điền Nhà cung cấp thực hiện + Chi phí dự kiến
+    $$('#drawerBody input[name=dvPick]').forEach(rb => rb.addEventListener('change', () => {
+      const tr = rb.closest('tr'), n = $('.ncc-n', tr).value.trim(), pr = $('.ncc-p', tr).value;
+      if (!n) { toast('Nhập tên nhà cung cấp trước', 'warn'); rb.checked = false; return; }
+      $('#dvVendor').value = n; if (pr !== '') $('#dvEst').value = pr;
+    }));
+    $$('#drawerBody .ncc-p').forEach(el => el.addEventListener('input', () => {
+      const rows = $$('#drawerBody .ncc tr[data-q]'), ps = rows.map(tr => ({ n: $('.ncc-n', tr).value.trim(), p: +$('.ncc-p', tr).value || 0 }));
+      const valid = ps.filter(o => o.n && o.p > 0), mn = valid.length > 1 ? Math.min(...valid.map(o => o.p)) : null;
+      rows.forEach((tr, i) => { $('.ncc-diff', tr).innerHTML = mn !== null && ps[i].n && ps[i].p > 0 ? (ps[i].p === mn ? '<span class="chip green">Rẻ nhất</span>' : `<span class="c-red">+${(ps[i].p - mn).toLocaleString('vi-VN')}</span>`) : ''; });
+    }));    $('#dvSave').onclick = () => save();
     $$('#drawerBody [data-stage]').forEach(b => b.onclick = () => save(b.dataset.stage));
     if ($('#dvDel')) $('#dvDel').onclick = () => {
       if (!confirm(`Xóa yêu cầu “${x.title}”?\nNên chuyển sang “Hủy” kèm giải trình để giữ lịch sử.\n\nVẫn xóa dòng ${x.r}?`)) return;
@@ -4347,7 +4427,7 @@
         <dl>
           <dt>Lịch CV từng kho</dt><dd>Chọn tháng / năm; nhập công việc sáng / tối và tiến độ (Hoàn thành / Chưa hoàn thành). Dòng hôm nay được tô vàng.</dd>
           <dt>Nón bảo hộ & áo phản quang</dt><dd>Dạng <b>danh sách</b>: mỗi chiếc nón / áo 1 dòng (mã số tự đánh, VD NON-20-001, AO-ST-001 – tạo hàng loạt bằng “＋ Thêm nón / áo”). Nhân viên nhận → gõ <b>tên</b> (hoặc MSNV) vào ô “Người đang giữ” của chiếc đó rồi Enter – MSNV và ngày nhận tự điền. Thu hồi về kho → “↩ Thu hồi”. Hư / mất → đổi Tình trạng. Lịch sử giao – nhận xem ở Nhật ký thay đổi.</dd>
-          <dt>Găng tay bảo hộ</dt><dd><b>Cấp lần đầu</b>: “⧉ Cấp phát ban đầu” → chọn bộ phận → tích nhân viên chưa nhận (mặc định đã tích hết) → mỗi người 1 đôi. <b>Đổi găng</b>: nhân viên mang găng hư tới → bấm “⇄ Đổi găng” trên dòng người đó (hoặc “＋ Cấp / đổi găng”, nhập MSNV) → chọn <i>Có găng cũ</i> (xanh) hoặc <i>Không có găng cũ</i> (đỏ – hệ thống tính <b>truy thu</b> = số đôi × đơn giá, bắt buộc) → chụp ảnh minh chứng. Ô bộ phận ở trên cho thấy “Đã cấp x / y” từng bộ phận, bấm để lọc. Tab “Quá 3 tuần chưa đổi” = danh sách cần nhắc. <b>Nhập kho</b> ghi kèm đơn giá (lịch sử giá ở tab Nhập – tồn kho); cuối tháng <b>Kiểm kê</b> nhập số đếm thực tế → web báo chênh lệch với sổ sách.</dd>
+          <dt>Găng tay bảo hộ</dt><dd><b>Cấp lần đầu</b>: “⧉ Cấp phát ban đầu” → chọn bộ phận → tích nhân viên chưa nhận (mặc định đã tích hết) → mỗi người 1 đôi. <b>Đổi găng</b>: nhân viên mang găng hư tới → bấm “⇄ Đổi găng” trên dòng người đó (hoặc “＋ Cấp / đổi găng”, nhập MSNV) → chọn <i>Có găng cũ</i> (xanh) hoặc <i>Không có găng cũ</i> (đỏ – hệ thống tính <b>truy thu</b> = số đôi × đơn giá, bắt buộc) → chụp ảnh minh chứng. Ô bộ phận ở trên cho thấy “Đã cấp x / y” từng bộ phận, bấm để lọc. Tab <b>Tuần 1 / Tuần 2 / Tuần 3</b> = nhân viên nhận / đổi găng gần nhất 0–7 / 8–14 / 15–20 ngày trước; “Quá 3 tuần chưa đổi” = danh sách cần nhắc. <b>Nhập kho</b> ghi kèm đơn giá (lịch sử giá ở tab Nhập – tồn kho); cuối tháng <b>Kiểm kê</b> nhập số đếm thực tế → web báo chênh lệch với sổ sách.</dd>
         </dl>
         <h4>Thiết bị (GĐ5)</h4>
         <dl>

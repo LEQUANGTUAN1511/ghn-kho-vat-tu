@@ -47,7 +47,7 @@ function doPost(e) {
 var WRITE_ACTIONS = ['update', 'append', 'appendMany', 'clearRow', 'addColumn', 'upload', 'deleteImage', 'setList', 'backup'];
 var ADMIN_ACTIONS = ['users', 'saveUser', 'deleteUser'];
 
-var SERVER_VERSION = 'V10';   // web dùng để kiểm tra đã "Triển khai phiên bản mới" chưa
+var SERVER_VERSION = 'V11';   // web dùng để kiểm tra đã "Triển khai phiên bản mới" chưa
 
 function handle_(action, p) {
   try {
@@ -112,7 +112,7 @@ var USERS_SHEET = 'WEB_PHAN_QUYEN';
 var USER_HEAD = ['Họ tên', 'Bộ phận', 'Mã truy cập', 'Vai trò', 'Người duyệt yêu cầu (Quản lý)', 'Trạng thái', 'Ghi chú', 'Cập nhật lần cuối'];
 var ROLE_NAMES = { viewer: 'Người xem', editor: 'Người chỉnh sửa', admin: 'Quản trị' };
 // Cột được phép ghi khi duyệt (dành cho Người duyệt có vai trò Người xem)
-var APPROVAL_COLS = { DV_MUA_NGOAI: [11, 12, 13, 20, 23], QL_TASK: [10, 12, 13, 14] };
+var APPROVAL_COLS = { DV_MUA_NGOAI: [11, 12, 13, 20, 23, 31, 32, 33], QL_TASK: [10, 12, 13, 14] };
 
 function masterPass_() {
   var c = cache_(), pass = c.get('PASS');
@@ -169,7 +169,8 @@ function approvalOnly_(action, p, me) {
 /** Thay đổi này có phải hành động duyệt không? (cur: giá trị hiện tại của ô, nếu biết) */
 function isApprovalChange_(sheet, c, cur) {
   var v = String(c.value || '');
-  if (sheet === 'DV_MUA_NGOAI') return Number(c.col) === 12 && (v === 'Đã duyệt' || v === 'Từ chối');
+  // DV: vòng 1 = Tiến độ (cột 12) → Đã duyệt / Từ chối / Chờ duyệt vòng 2; vòng 2 = Kết quả vòng 2 (cột 32)
+  if (sheet === 'DV_MUA_NGOAI') return (Number(c.col) === 12 && (v === 'Đã duyệt' || v === 'Từ chối' || v === 'Chờ duyệt vòng 2')) || (Number(c.col) === 32 && (v === 'Đã duyệt' || v === 'Từ chối'));
   if (sheet === 'QL_TASK') return Number(c.col) === 10 && v === 'Hoàn thành' && (cur === null || String(cur) === 'Chờ duyệt');
   return false;
 }
@@ -442,6 +443,10 @@ function sumCcdc_(khoRow, types) {
 // Trạng thái lượt mượn (PDA / nón, áo): trả = đã ghi "Tình trạng khi trả" (cột J)
 var LOAN_STATUS = '=IF(AND(D{r}="",G{r}=""),"",IF(J{r}="",IF(AND(A{r}<>"",A{r}<TODAY()),"QUÁ HẠN TRẢ","Đang mượn"),IF(J{r}="Bình thường","Đã trả","Đã trả – có lỗi")))';
 
+// DV_MUA_NGOAI · V11: so sánh 2–3 nhà cung cấp + vòng duyệt 2 (cột X → AG)
+var DV_EXTRA_HEAD = ['NCC 1', 'Báo giá NCC 1 (VNĐ)', 'NCC 2', 'Báo giá NCC 2 (VNĐ)', 'NCC 3', 'Báo giá NCC 3 (VNĐ)', 'Lý do chọn NCC',
+  'Người duyệt vòng 2', 'Kết quả vòng 2', 'Ngày duyệt vòng 2'];
+
 var AUTO_SHEETS = {
   QL_TASK: {
     title: 'QUẢN LÝ TASK – CỤM M12',
@@ -458,16 +463,16 @@ var AUTO_SHEETS = {
   DV_MUA_NGOAI: {
     after: 'QL_TASK', rows: 1000,
     title: 'DỊCH VỤ MUA NGOÀI – CỤM M12',
-    sub: 'Mua CCDC ngoài hệ thống kho hoặc dịch vụ nhà cung cấp. Thứ tự: Yêu cầu → Người thực hiện & tiến độ → Timeline → Chi phí → Phê duyệt → Giải trình. Chỉ Người duyệt yêu cầu (tab Phân quyền) mới được Duyệt / Từ chối. Tiến độ: Đang báo giá → Chờ duyệt → Đã duyệt → Đang thực hiện → Chờ nghiệm thu → Hoàn thành.',
+    sub: 'Mua CCDC ngoài hệ thống kho hoặc dịch vụ nhà cung cấp. Thứ tự: Yêu cầu → Người thực hiện & tiến độ → Timeline → Nhà cung cấp (so sánh 2–3 báo giá) → Vòng duyệt 1 → Vòng duyệt 2 (nếu có) → Giải trình. Chỉ Người duyệt yêu cầu (tab Phân quyền) mới được Duyệt / Từ chối. Tiến độ: Đang báo giá → Chờ duyệt → (Chờ duyệt vòng 2) → Đã duyệt → Đang thực hiện → Chờ nghiệm thu → Hoàn thành.',
     headers: ['Mã yêu cầu', 'Ngày yêu cầu', 'Kho', 'Loại yêu cầu', 'Mức độ', 'Nội dung yêu cầu', 'Chi tiết / số lượng',
       'Bộ phận yêu cầu', 'Người yêu cầu', 'Người thực hiện', 'Người duyệt yêu cầu',
       'Tiến độ', 'Ngày duyệt', 'Bắt đầu dự kiến', 'Hoàn thành dự kiến', 'Hoàn thành thực tế',
       'Nhà cung cấp', 'Chi phí dự kiến (VNĐ)', 'Chi phí thực tế (VNĐ)', 'Giải trình', 'Chứng từ / số phiếu',
-      'Tình trạng hạn', 'Cập nhật lần cuối'],
+      'Tình trạng hạn', 'Cập nhật lần cuối'].concat(DV_EXTRA_HEAD),
     lists: { C: ['Chung', 'HCM20', 'ST', 'TK'], D: ['Dịch vụ', 'CCDC ngoài hệ thống', 'Sửa chữa', 'Khác'],
       E: ['Khẩn cấp', 'Cao', 'Bình thường'],
-      L: ['Đang báo giá', 'Chờ duyệt', 'Đã duyệt', 'Đang thực hiện', 'Chờ nghiệm thu', 'Hoàn thành', 'Từ chối', 'Hủy'] },
-    dates: ['B', 'M', 'N', 'O', 'P'], money: ['R', 'S'], texts: ['A', 'U'],
+      L: ['Đang báo giá', 'Chờ duyệt', 'Chờ duyệt vòng 2', 'Đã duyệt', 'Đang thực hiện', 'Chờ nghiệm thu', 'Hoàn thành', 'Từ chối', 'Hủy'], AF: ['Đã duyệt', 'Từ chối'] },
+    dates: ['B', 'M', 'N', 'O', 'P', 'AG'], money: ['R', 'S', 'Y', 'AA', 'AC'], texts: ['A', 'U'],
     formulas: {
       // Tình trạng hạn: so Hoàn thành dự kiến (O) với hôm nay / ngày hoàn thành thực tế (P)
       V: '=IF(F{r}="","",IF(L{r}="Hoàn thành",IF(AND(P{r}<>"",O{r}<>"",P{r}>O{r}),"Trễ "&(P{r}-O{r})&" ngày","Đúng hạn"),IF(OR(L{r}="Từ chối",L{r}="Hủy"),"",IF(O{r}="","Chưa có timeline",IF(O{r}<TODAY(),"QUÁ HẠN "&(TODAY()-O{r})&" ngày",IF(O{r}-TODAY()<=3,"Sắp đến hạn","Trong hạn"))))))'
@@ -1408,6 +1413,29 @@ function setupV10() {
     if (!sh) { createAutoSheet_(n); out.push(n + ': đã tạo'); }
     else { reapplyAuto_(sh, n); out.push(n + ': đã có'); }
   });
+  try { cache_().remove('DEPS'); } catch (e) {}
+  bumpRev_('*');
+  Logger.log(out.join('\n'));
+  return out.join('\n');
+}
+
+/**
+ * CHẠY 1 LẦN cho bản V11 (chọn setupV11 → ▶ Chạy, rồi Triển khai phiên bản mới). Chạy lại vẫn an toàn.
+ *  Dịch vụ mua ngoài: thêm cột X → AG (so sánh 2–3 nhà cung cấp, lý do chọn, vòng duyệt 2)
+ *  và bước tiến độ "Chờ duyệt vòng 2".
+ */
+function setupV11() {
+  var ss = ss_(), out = [];
+  if (!ss.getSheetByName('DM_PDA') || !ss.getSheetByName('EV_CCDC')) out.push(setupV10());
+  var sh = ss.getSheetByName('DV_MUA_NGOAI');
+  if (!sh) { createAutoSheet_('DV_MUA_NGOAI'); out.push('DV_MUA_NGOAI: đã tạo'); }
+  else {
+    var last = 4 + (AUTO_SHEETS.DV_MUA_NGOAI.rows || 1000);
+    addCols_(sh, DV_EXTRA_HEAD.map(function (h, i) { return { L: colLetter_(24 + i), h: h }; }), last, out);
+    reapplyAuto_(sh, 'DV_MUA_NGOAI');
+    sh.getRange('A2').setValue(AUTO_SHEETS.DV_MUA_NGOAI.sub);
+    out.push('DV_MUA_NGOAI: đã ghi lại dropdown (thêm "Chờ duyệt vòng 2") và định dạng');
+  }
   try { cache_().remove('DEPS'); } catch (e) {}
   bumpRev_('*');
   Logger.log(out.join('\n'));

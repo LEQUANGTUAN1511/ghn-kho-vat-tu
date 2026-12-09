@@ -143,9 +143,10 @@ window.AUTO_LOCAL = {
   DV_MUA_NGOAI: {
     title: 'DỊCH VỤ MUA NGOÀI – CỤM M12',
     sub: 'Mua CCDC ngoài hệ thống kho hoặc dịch vụ nhà cung cấp. Tab sẽ được tạo trên Google Sheet khi có yêu cầu đầu tiên (hoặc chạy setupV5).',
-    headers: ['Mã yêu cầu', 'Ngày yêu cầu', 'Kho', 'Loại yêu cầu', 'Mức độ', 'Nội dung yêu cầu', 'Chi tiết / số lượng', 'Bộ phận yêu cầu', 'Người yêu cầu', 'Người thực hiện', 'Người duyệt yêu cầu', 'Tiến độ', 'Ngày duyệt', 'Bắt đầu dự kiến', 'Hoàn thành dự kiến', 'Hoàn thành thực tế', 'Nhà cung cấp', 'Chi phí dự kiến (VNĐ)', 'Chi phí thực tế (VNĐ)', 'Giải trình', 'Chứng từ / số phiếu', 'Tình trạng hạn', 'Cập nhật lần cuối'],
+    headers: ['Mã yêu cầu', 'Ngày yêu cầu', 'Kho', 'Loại yêu cầu', 'Mức độ', 'Nội dung yêu cầu', 'Chi tiết / số lượng', 'Bộ phận yêu cầu', 'Người yêu cầu', 'Người thực hiện', 'Người duyệt yêu cầu', 'Tiến độ', 'Ngày duyệt', 'Bắt đầu dự kiến', 'Hoàn thành dự kiến', 'Hoàn thành thực tế', 'Nhà cung cấp', 'Chi phí dự kiến (VNĐ)', 'Chi phí thực tế (VNĐ)', 'Giải trình', 'Chứng từ / số phiếu', 'Tình trạng hạn', 'Cập nhật lần cuối',
+      'NCC 1', 'Báo giá NCC 1 (VNĐ)', 'NCC 2', 'Báo giá NCC 2 (VNĐ)', 'NCC 3', 'Báo giá NCC 3 (VNĐ)', 'Lý do chọn NCC', 'Người duyệt vòng 2', 'Kết quả vòng 2', 'Ngày duyệt vòng 2'],
     f: 'V',
-    dv: { C: ['Chung', 'HCM20', 'ST', 'TK'], D: ['Dịch vụ', 'CCDC ngoài hệ thống', 'Sửa chữa', 'Khác'], E: ['Khẩn cấp', 'Cao', 'Bình thường'], L: ['Đang báo giá', 'Chờ duyệt', 'Đã duyệt', 'Đang thực hiện', 'Chờ nghiệm thu', 'Hoàn thành', 'Từ chối', 'Hủy'] }
+    dv: { C: ['Chung', 'HCM20', 'ST', 'TK'], D: ['Dịch vụ', 'CCDC ngoài hệ thống', 'Sửa chữa', 'Khác'], E: ['Khẩn cấp', 'Cao', 'Bình thường'], L: ['Đang báo giá', 'Chờ duyệt', 'Chờ duyệt vòng 2', 'Đã duyệt', 'Đang thực hiện', 'Chờ nghiệm thu', 'Hoàn thành', 'Từ chối', 'Hủy'], AF: ['Đã duyệt', 'Từ chối'] }
   },
   SO_NX_CCDC: {
     title: 'SỔ NHẬP – XUẤT – ĐIỀU CHUYỂN CCDC (3 KHO)',

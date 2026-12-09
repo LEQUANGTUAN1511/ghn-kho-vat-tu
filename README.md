@@ -116,6 +116,21 @@ git add . && git commit -m "Cập nhật" && git push
 
 ---
 
+## Bản cập nhật V11 (09/12/2026)
+
+**Cách cập nhật (làm 1 lần):**
+1. Dán lại `Code.gs` → 💾 Lưu.
+2. Chọn hàm **`setupV11`** → ▶ Chạy (thêm cột X → AG vào `DV_MUA_NGOAI`; nếu chưa chạy setupV10 thì tự chạy luôn).
+3. **Triển khai → Quản lý tùy chọn triển khai → ✏️ → Phiên bản mới** (bắt buộc – để duyệt được vòng 2).
+4. Tải lên GitHub: `assets/js/app.js`, `assets/js/config.js`, `assets/css/style.css`, `apps-script/Code.gs`, `README.md`.
+5. Kiểm tra: trang *Phân quyền truy cập* → 🔎 *Kiểm tra phiên bản* phải báo **V11**.
+
+| Mục | Thay đổi |
+|---|---|
+| **Găng tay bảo hộ** | Thêm tab **Tuần 1 / Tuần 2 / Tuần 3**: nhân viên nhận / đổi găng gần nhất 0–7 / 8–14 / 15–20 ngày trước (từ ngày 21 vào “Quá 3 tuần chưa đổi”). |
+| **Dịch vụ mua ngoài – ④** | Bảng **so sánh báo giá 2–3 nhà cung cấp**: tên + báo giá, tự đánh dấu *Rẻ nhất* và chênh lệch; tích ◉ chọn NCC thực hiện (tự điền Nhà cung cấp + Chi phí dự kiến). Chọn NCC không rẻ nhất → bắt buộc ghi *Lý do chọn NCC*. Gửi duyệt khi chưa đủ 2 báo giá → web hỏi lại. |
+| **Dịch vụ mua ngoài – ⑤** | **Vòng duyệt 1** (người duyệt cũ) và **Vòng duyệt 2** (tùy chọn). Có người duyệt vòng 2 thì duyệt vòng 1 xong chuyển *Chờ duyệt vòng 2*, vòng 2 duyệt xong mới *Đã duyệt*. Từ chối ở vòng nào cũng về *Từ chối* (bắt buộc giải trình); *Gửi duyệt lại* bắt đầu lại từ vòng 1. |
+
 ## Bản cập nhật V10 (09/12/2026)
 
 **Cách cập nhật (làm 1 lần):**

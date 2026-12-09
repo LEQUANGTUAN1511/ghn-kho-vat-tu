@@ -610,3 +610,12 @@ html.side-mini .nav-item.active::before { left: -6px; }
 .tbl.evc tr.is-off td { opacity: .55; }
 .tbl.evc .eye { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; width: 32px; height: 28px; cursor: pointer; font-size: 14px; }
 .tbl.evc .eye.on { border-color: var(--brand); background: var(--brand-soft); }
+/* V11: so sánh nhà cung cấp · 2 vòng duyệt */
+.ncc-cmp { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+.ncc-head { font-size: 13px; margin-bottom: 6px; }
+.tbl.ncc td { padding: 5px 6px; vertical-align: middle; }
+.tbl.ncc th.ck, .tbl.ncc td.ck { width: 46px; text-align: center; }
+.tbl.ncc .input { padding: 6px 8px; font-size: 13px; }
+.tbl.ncc .ncc-p { text-align: right; max-width: 150px; margin-left: auto; }
+.tbl.ncc .ncc-diff { width: 110px; font-size: 12.5px; }
+.appr-round { font-weight: 700; font-size: 13px; color: var(--brand-strong); margin-bottom: 6px; }
