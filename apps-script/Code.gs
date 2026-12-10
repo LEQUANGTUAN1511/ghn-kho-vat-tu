@@ -47,7 +47,7 @@ function doPost(e) {
 var WRITE_ACTIONS = ['update', 'append', 'appendMany', 'clearRow', 'addColumn', 'upload', 'deleteImage', 'setList', 'backup'];
 var ADMIN_ACTIONS = ['users', 'saveUser', 'deleteUser'];
 
-var SERVER_VERSION = 'V11';   // web dùng để kiểm tra đã "Triển khai phiên bản mới" chưa
+var SERVER_VERSION = 'V13';   // web dùng để kiểm tra đã "Triển khai phiên bản mới" chưa
 
 function handle_(action, p) {
   try {
@@ -611,6 +611,16 @@ var AUTO_SHEETS = {
     headers: ['Event', 'Kho', 'Mã CCDC', 'Tên CCDC', 'Nhu cầu sử dụng', 'Dự phòng', 'Ghi chú', 'Hiển thị', 'Cập nhật lần cuối'],
     lists: { B: KHO_LIST, H: ['Hiện', 'Ẩn'] },
     widths: { A: 180, D: 220, G: 240, I: 160 }
+  },
+
+  // Sổ nhập – xuất · DANH SÁCH HIỆN Ở TRANG CẤP PHÁT: mã nào hiện / ẩn theo kho (mã xuất thường xuyên tự hiện)
+  NX_HIEN_THI: {
+    after: 'KIEM_KE', rows: 1000,
+    title: 'CẤP PHÁT – MÃ HIỆN / ẨN THEO KHO',
+    sub: 'Web tự ghi khi bấm Hiện / Ẩn ở trang Cấp phát (Sổ nhập – xuất NVL / CCDC). Mã chưa có dòng ở đây: tự hiện nếu xuất từ 2 lượt trong 30 ngày.',
+    headers: ['Loại (NVL / CCDC)', 'Kho', 'Mã', 'Hiển thị', 'Cập nhật lần cuối'],
+    lists: { A: ['NVL', 'CCDC'], B: KHO_LIST, D: ['Hiện', 'Ẩn'] },
+    widths: { C: 130, E: 160 }
   }
 };
 
@@ -1436,6 +1446,22 @@ function setupV11() {
     sh.getRange('A2').setValue(AUTO_SHEETS.DV_MUA_NGOAI.sub);
     out.push('DV_MUA_NGOAI: đã ghi lại dropdown (thêm "Chờ duyệt vòng 2") và định dạng');
   }
+  try { cache_().remove('DEPS'); } catch (e) {}
+  bumpRev_('*');
+  Logger.log(out.join('\n'));
+  return out.join('\n');
+}
+
+/**
+ * CHẠY 1 LẦN cho bản V13 (chọn setupV13 → ▶ Chạy, rồi Triển khai phiên bản mới). Chạy lại vẫn an toàn.
+ *  Tạo tab NX_HIEN_THI (mã hiện / ẩn ở trang Cấp phát của Sổ nhập – xuất NVL / CCDC).
+ */
+function setupV13() {
+  var ss = ss_(), out = [];
+  if (!ss.getSheetByName('DM_PDA') || !ss.getSheetByName('EV_CCDC')) out.push(setupV10());
+  var sh = ss.getSheetByName('NX_HIEN_THI');
+  if (!sh) { createAutoSheet_('NX_HIEN_THI'); out.push('NX_HIEN_THI: đã tạo'); }
+  else { reapplyAuto_(sh, 'NX_HIEN_THI'); out.push('NX_HIEN_THI: đã có'); }
   try { cache_().remove('DEPS'); } catch (e) {}
   bumpRev_('*');
   Logger.log(out.join('\n'));

@@ -116,6 +116,21 @@ git add . && git commit -m "Cập nhật" && git push
 
 ---
 
+## Bản cập nhật V13 (10/12/2026)
+
+**Cách cập nhật (làm 1 lần):**
+1. Dán lại `Code.gs` → 💾 Lưu.
+2. Chọn hàm **`setupV13`** → ▶ Chạy (tạo tab `NX_HIEN_THI`).
+3. **Triển khai → Quản lý tùy chọn triển khai → ✏️ → Phiên bản mới**.
+4. Tải lên GitHub: `assets/js/app.js`, `assets/js/config.js`, `assets/css/style.css`, `apps-script/Code.gs`, `README.md`.
+5. Kiểm tra: trang *Phân quyền truy cập* → 🔎 *Kiểm tra phiên bản* phải báo **V13**.
+
+| Mục | Thay đổi |
+|---|---|
+| **Sổ Nhập – Xuất NVL & CCDC** | 2 tab ở đầu sổ: **📤 Cấp phát** (mặc định) và **🕘 Lịch sử cấp phát** (bảng sổ cũ + đủ bộ lọc: tìm, lọc theo cột, lọc ngày). |
+| **📤 Cấp phát** | Cách nhập mới giống *Cấp phát PDA hằng ngày*: chọn Ngày, Kho, Loại giao dịch (Xuất / Nhập / Xuất hủy…), **Người nhận theo MSNV** (tên + bộ phận tự hiện; người mới điền 1 lần, tự lưu vào Danh sách nhân viên) → gõ **Số lượng** ở các mã cần cấp (Enter sang dòng kế) → **✓ Ghi N mã** (mỗi mã 1 dòng sổ). Cảnh báo khi xuất vượt tồn cuối. Mỗi dòng có Tồn cuối, Xuất 30 ngày, Đã xuất hôm nay. |
+| **Hiện / Ẩn mã** | Mã xuất thường xuyên (≥ 2 lượt / 30 ngày) tự hiện, mã khác ẩn; bấm 👁 / ◌ để Hiện / Ẩn theo từng kho (giống *CCDC đảm bảo*). Lưu ở tab `NX_HIEN_THI`. Điều chuyển kho vẫn dùng “＋ Thêm dòng”. |
+
 ## Bản cập nhật V12 (10/12/2026) – chỉ đổi web
 
 **Cách cập nhật:** tải lên GitHub `assets/js/app.js`, `assets/js/config.js`, `assets/css/style.css`, `README.md`. **Không cần** sửa Apps Script.

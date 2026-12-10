@@ -934,6 +934,7 @@
     if (sc.type === 'pdaloan' && !viewState(name).raw) return renderPdaLoan(view, name);
     if (sc.type === 'gloves' && !viewState(name).raw) return renderGloves(view, name);
     if (sc.type === 'evccdc' && !viewState(name).raw) return renderEvCcdc(view, name);
+    if (sc.issue && viewState(name).lv !== 'hist') return renderIssue(view, name);   // Sổ nhập – xuất: mặc định trang Cấp phát
     if (sc.type === 'report') {
       view.innerHTML = `<div class="card"><div class="card-h"><h3>${esc(val(name, 1, 1))}</h3><span class="sub">${esc(desc)}</span></div>${reportTable(name, sc.headerRow)}</div>`;
       return;
@@ -944,7 +945,7 @@
     const showKhoNote = (def.khoCol || def.khoGroups || def.kho) && k !== 'ALL';
     view.innerHTML = `
       <div class="card">
-        <div class="card-h"><div><h3>${esc(title)}</h3><div class="sub" style="margin-top:3px">${esc(desc)}</div></div>
+        <div class="card-h"><div>${sc.issue ? `<div class="lv-head"><h3>${esc(title)}</h3>${ledgerTabs(name, 'hist')}</div>` : `<h3>${esc(title)}</h3>`}<div class="sub" style="margin-top:3px">${esc(desc)}</div></div>
           <div class="right">${showKhoNote ? `<span class="chip brand">Đang lọc kho: ${esc(k)}</span>` : ''}${def.kho ? `<span class="chip" style="background:${khoInfo(def.kho).color};color:#fff;border:0">Kho ${def.kho}</span>` : ''}</div></div>
         ${paramsBlock(def)}
         ${name === PDA_DEV ? pdaStatusTabs(vs) : ''}
@@ -966,6 +967,7 @@
       ${(def.side || []).map((sd, i) => sideBlock(name, sd, i)).join('')}`;
     const draw = () => drawTable(def);
     draw();
+    if (sc.issue) bindLedgerTabs(view, name);
     $$('[data-stg]', view).forEach(b => b.onclick = () => { vs.stg = b.dataset.stg; vs.page = 1; renderSheet(view, name); });
     if (name === PDA_DEV && vs.stg === 'need') { const tb = $('[data-stg]', view).closest('.toolbar'); tb.insertAdjacentHTML('afterend', pdaNeedPanel()); bindPdaNeed($('#pdaNeed', view)); }
     $('#q').addEventListener('input', debounce(e => { vs.q = e.target.value; vs.page = 1; draw(); }, 200));
@@ -3060,6 +3062,141 @@
     };
   }
 
+  /* ------------------------------------------------------------------ SỔ NHẬP – XUẤT: TRANG CẤP PHÁT (NVL / CCDC)
+   * 2 tab ở đầu sổ: "Cấp phát" (nhập dạng danh sách như Cấp phát PDA) và "Lịch sử cấp phát" (bảng sổ + bộ lọc cũ).
+   * Chọn người nhận 1 lần (MSNV → tên, bộ phận theo Danh sách nhân viên) rồi gõ số lượng ở các mã cần cấp → Ghi.
+   * Mã xuất thường xuyên (≥ 2 lượt / 30 ngày) tự hiện; các mã khác ẩn, bấm 👁 / ◌ để Hiện / Ẩn (lưu ở tab NX_HIEN_THI). */
+  const NXH = 'NX_HIEN_THI', NH = { kind: 1, kho: 2, code: 3, show: 4, upd: 5 };
+  const LG = { date: 1, no: 2, kho: 3, type: 4, code: 5, name: 6, unit: 7, qty: 8, dept: 9, who: 10, msnv: 11, note: 12 };
+  const ISSUE_TYPES = { NVL: ['Xuất', 'Nhập', 'Xuất hủy / hao hụt'], CCDC: ['Xuất', 'Nhập', 'Thu hồi nhập kho', 'Xuất hủy / hao hụt'] };
+  const ISSUE_FREQ = 2;   // số lượt xuất trong 30 ngày để mã tự hiện
+
+  const ledgerTabs = (name, cur) => `<div class="lv-tabs">${[['issue', '📤 Cấp phát'], ['hist', '🕘 Lịch sử cấp phát']].map(t => `<button type="button" class="lv-tab ${cur === t[0] ? 'active' : ''}" data-lv="${t[0]}">${t[1]}</button>`).join('')}</div>`;
+  function bindLedgerTabs(view, name) {
+    $$('[data-lv]', view).forEach(b => b.onclick = () => { viewState(name).lv = b.dataset.lv; route(); });
+  }
+
+  function issueItems(name, kho) {
+    const cfg = schemaOf(name).issue, t0 = today0(), d30 = new Date(t0); d30.setDate(d30.getDate() - 29);
+    const stock = {}; if (sh(cfg.stock)) stockData(cfg.stock, [kho]).forEach(x => { stock[x.code] = x.end; });
+    const freq = {}, today = {}, s = sh(name);
+    if (s) for (let r = 5; r <= s.v.length; r++) {
+      if (plain(val(name, r, LG.kho)).trim() !== kho || plain(val(name, r, LG.type)).trim() !== 'Xuất') continue;
+      const code = plain(val(name, r, LG.code)).trim(), d = toDate(val(name, r, LG.date), true); if (!code || !d) continue;
+      const q = num(val(name, r, LG.qty)) || 0;
+      if (d >= d30) { const f = freq[code] || (freq[code] = { n: 0, q: 0, last: null }); f.n++; f.q += q; if (!f.last || d > f.last) f.last = d; }
+      if (+d === +t0) today[code] = (today[code] || 0) + q;
+    }
+    const vis = {}, hs = sh(NXH);
+    if (hs) for (let r = 5; r <= hs.v.length; r++) {
+      if (plain(val(NXH, r, NH.kind)).trim() !== cfg.kind || plain(val(NXH, r, NH.kho)).trim() !== kho) continue;
+      vis[plain(val(NXH, r, NH.code)).trim()] = { r, show: plain(val(NXH, r, NH.show)).trim() };
+    }
+    return codes(cfg.kind).map(o => {
+      const code = String(o.v), f = freq[code] || { n: 0, q: 0, last: null }, rec = vis[code];
+      const auto = f.n >= ISSUE_FREQ;
+      return { code, nm: plain(o.l), u: plain(o.u), end: stock[code] ?? null, f, today: today[code] || 0, rec, auto, shown: rec ? rec.show === 'Hiện' : auto };
+    });
+  }
+
+  function renderIssue(view, name) {
+    const sc = schemaOf(name), cfg = sc.issue, vs = viewState(name), edit = canEdit(), def = tableDef(name);
+    setCrumb(sc.title, 'Cấp phát');
+    const kho = state.kho !== 'ALL' ? state.kho : (vs.ikho || 'HCM20');
+    vs.iff = vs.iff || 'show'; vs.itype = vs.itype || 'Xuất'; vs.qty = vs.qty || {}; vs.idate = vs.idate || isoOf(new Date());
+    const items = issueItems(name, kho), shown = items.filter(x => x.shown);
+    const people = peopleList();
+    const outToday = items.reduce((a, x) => a + (x.today ? 1 : 0), 0);
+    const low = shown.filter(x => x.end !== null && x.end <= 0).length;
+    const s = sh(NXH);
+    view.innerHTML = `
+      <div class="kpis">
+        ${kpi('Mã đang hiện', shown.length, `${items.filter(x => x.auto).length} mã xuất thường xuyên (≥ ${ISSUE_FREQ} lượt / 30 ngày)`, 'blue')}
+        ${kpi('Mã đã xuất hôm nay', outToday, kho, outToday ? 'amber' : '')}
+        ${kpi('Mã đang hiện đã hết hàng', low, 'Tồn cuối ≤ 0', low ? 'red' : 'green')}
+        ${kpi('Tổng mã ' + cfg.kind, items.length, 'Đang dùng trong danh mục', '')}
+      </div>
+      <div class="card mt">
+        <div class="card-h"><div><div class="lv-head"><h3>${esc(String(val(name, 1, 1) || sc.title))}</h3>${ledgerTabs(name, 'issue')}</div>
+          <div class="sub" style="margin-top:3px">Chọn <b>người nhận</b> (nhập MSNV – tên, bộ phận tự hiện; người mới điền 1 lần) → gõ <b>số lượng</b> ở các mã cần cấp → bấm <b>Ghi</b>. Mỗi mã thành 1 dòng trong sổ (xem ở “Lịch sử cấp phát”). Điều chuyển kho dùng “＋ Thêm dòng”.${s && s.local ? ' <b class="warn-text">Tab NX_HIEN_THI chưa có trên Google Sheet – chạy setupV13 (hoặc bấm Hiện / Ẩn lần đầu để tự tạo).</b>' : ''}</div></div>
+          <div class="right"><button class="btn need-edit" id="isAdd">＋ Thêm dòng</button></div></div>
+        <div class="issue-bar">
+          <div class="field"><label for="isDate">Ngày</label><input class="input" type="date" id="isDate" value="${esc(vs.idate)}" ${edit ? '' : 'disabled'}></div>
+          ${state.kho === 'ALL' ? `<div class="field"><label for="isKho">Kho</label><select class="select" id="isKho">${KHO_CODES.map(c => `<option ${c === kho ? 'selected' : ''}>${c}</option>`).join('')}</select></div>` : `<div class="field"><label>Kho</label><div class="ro"><span class="chip brand">${esc(kho)}</span></div></div>`}
+          <div class="field"><label for="isType">Loại giao dịch</label><select class="select" id="isType" ${edit ? '' : 'disabled'}>${ISSUE_TYPES[cfg.kind].map(t => `<option ${t === vs.itype ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+          <div class="field grow"><label>Người nhận (MSNV)${vs.itype === 'Xuất' ? ' <span class="req">*</span>' : ''}</label><div id="isWho"></div></div>
+          <div class="field grow"><label for="isNote">Ghi chú</label><input class="input" id="isNote" value="${esc(vs.inote || '')}" placeholder="VD: cấp cho ca đêm" ${edit ? '' : 'disabled'}></div>
+          <div class="field"><label>&nbsp;</label><button class="btn primary need-edit" id="isGo" type="button" disabled>✓ Ghi</button></div>
+        </div>
+        <div class="toolbar">
+          <div class="tabs">${[['show', `👁 Đang hiện (${shown.length})`], ['hide', `Đã ẩn (${items.length - shown.length})`], ['all', `Tất cả (${items.length})`]].map(t => `<button class="tab ${vs.iff === t[0] ? 'active' : ''}" data-iff="${t[0]}">${t[1]}</button>`).join('')}</div>
+          <div class="right"><div class="search"><input class="input" id="isq" placeholder="Tìm mã hoặc tên…" value="${esc(vs.iq || '')}"></div></div>
+        </div>
+        <div id="isBody"></div>
+      </div>`;
+    bindLedgerTabs(view, name);
+    const pick = staffPicker($('#isWho', view), { people, needDept: true, value: vs.iwho || '', placeholder: 'Nhập MSNV người nhận…' });
+    pick.input.addEventListener('input', () => { vs.iwho = pick.input.value; });
+    const sync = () => {
+      const n = Object.keys(vs.qty).filter(c => +vs.qty[c] > 0).length;
+      const go = $('#isGo', view); go.disabled = !n; go.textContent = n ? `✓ Ghi ${n} mã` : '✓ Ghi';
+    };
+    const draw = () => {
+      const q = (vs.iq || '').trim().toLowerCase();
+      const L = items.filter(x => (vs.iff === 'all' || (vs.iff === 'show') === x.shown || +vs.qty[x.code] > 0) && (!q || `${x.code} ${x.nm}`.toLowerCase().includes(q)))
+        .sort((a, b) => (b.shown - a.shown) || (b.f.n - a.f.n) || a.code.localeCompare(b.code));
+      $('#isBody', view).innerHTML = L.length ? `<div class="tbl-wrap"><table class="tbl issue"><thead><tr><th class="ck" title="Hiện / Ẩn">👁</th><th class="code">Mã</th><th>Tên</th><th>ĐVT</th><th class="num">Tồn cuối</th><th class="num" title="Số lượt / số lượng xuất trong 30 ngày">Xuất 30 ngày</th><th class="num">Đã xuất hôm nay</th><th class="num">Số lượng</th></tr></thead><tbody>
+        ${L.map(x => `<tr data-code="${esc(x.code)}" class="${x.shown ? '' : 'is-off'}${+vs.qty[x.code] > 0 ? ' has-qty' : ''}">
+          <td class="ck"><button class="eye ${x.shown ? 'on' : ''}" data-eye type="button" title="${x.shown ? 'Ẩn khỏi danh sách cấp phát' : 'Hiện ở danh sách cấp phát'}" ${edit ? '' : 'disabled'}>${x.shown ? '👁' : '◌'}</button></td>
+          <td class="code">${esc(x.code)}${x.auto && !x.rec ? ' <span class="chip blue" title="Tự hiện vì xuất thường xuyên">thường xuyên</span>' : ''}</td><td class="wrap">${esc(x.nm)}</td><td>${esc(x.u)}</td>
+          <td class="num strong ${x.end !== null && x.end <= 0 ? 'c-red' : ''}">${x.end === null ? '<span class="muted">—</span>' : x.end.toLocaleString('vi-VN')}</td>
+          <td class="num">${x.f.n ? `${x.f.n} lượt · ${x.f.q.toLocaleString('vi-VN')}` : '<span class="muted">—</span>'}</td>
+          <td class="num">${x.today ? x.today.toLocaleString('vi-VN') : ''}</td>
+          <td class="num"><input class="input is-qty" type="number" min="0" step="any" value="${vs.qty[x.code] || ''}" placeholder="0" ${edit ? '' : 'disabled'}></td></tr>`).join('')}
+        </tbody></table></div>` : `<div class="empty">${vs.iff === 'show' ? 'Chưa có mã nào đang hiện. Mở tab “Tất cả” và bấm ◌ để hiện mã hay cấp phát.' : 'Không có mã phù hợp.'}</div>`;
+      $$('#isBody tr[data-code]', view).forEach(tr => {
+        const x = items.find(i => i.code === tr.dataset.code), qi = $('.is-qty', tr);
+        qi.addEventListener('input', () => { if (qi.value === '' || +qi.value <= 0) delete vs.qty[x.code]; else vs.qty[x.code] = qi.value; tr.classList.toggle('has-qty', +qi.value > 0); sync(); });
+        qi.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const nx = tr.nextElementSibling && $('.is-qty', tr.nextElementSibling); if (nx) nx.focus(); else $('#isGo', view).click(); } });
+        $('[data-eye]', tr).onclick = () => {
+          const show = x.shown ? 'Ẩn' : 'Hiện', now = new Date().toLocaleString('vi-VN');
+          if (x.rec) enqueue('update', { sheet: NXH, changes: [{ row: x.rec.r, col: NH.show, value: show }, { row: x.rec.r, col: NH.upd, value: now }] });
+          else enqueue('append', { sheet: NXH, dataStart: 5, lastCol: 5, values: { [NH.kind]: cfg.kind, [NH.kho]: kho, [NH.code]: x.code, [NH.show]: show, [NH.upd]: now } });
+          toast(show === 'Hiện' ? `Đã hiện ${x.code} ở danh sách cấp phát` : `Đã ẩn ${x.code}`);
+          route(true);
+        };
+      });
+    };
+    draw(); sync();
+    $$('[data-iff]', view).forEach(b => b.onclick = () => { vs.iff = b.dataset.iff; renderIssue(view, name); });
+    $('#isq', view).addEventListener('input', debounce(e => { vs.iq = e.target.value; draw(); }, 200));
+    if ($('#isKho', view)) $('#isKho', view).onchange = e => { vs.ikho = e.target.value; renderIssue(view, name); };
+    $('#isType', view).onchange = e => { vs.itype = e.target.value; renderIssue(view, name); };
+    $('#isDate', view).onchange = e => { vs.idate = e.target.value; };
+    $('#isNote', view).oninput = e => { vs.inote = e.target.value; };
+    $('#isAdd', view).onclick = () => { const pre = { [LG.date]: isoOf(new Date()), [LG.kho]: kho }; openRowDrawer(name, null, pre); };
+    $('#isGo', view).onclick = () => {
+      const lines = items.filter(x => +vs.qty[x.code] > 0).map(x => ({ x, q: Number(vs.qty[x.code]) }));
+      if (!lines.length) return;
+      const type = vs.itype, out = type !== 'Nhập' && type !== 'Thu hồi nhập kho';
+      const p = pick.get();
+      if (p && p.error) { toast(p.error, 'warn'); pick.focus(); return; }
+      if (type === 'Xuất' && !p) { toast('Nhập MSNV người nhận', 'warn'); pick.focus(); return; }
+      if (out) {
+        const over = lines.filter(l => l.x.end !== null && l.q > l.x.end);
+        if (over.length && !confirm(`Vượt tồn cuối:\n${over.map(l => `• ${l.x.code} ${l.x.nm}: xuất ${l.q}, tồn ${l.x.end}`).join('\n')}\n\nVẫn ghi?`)) return;
+      }
+      if (p) staffEnsure(p, kho, `Tự thêm khi cấp phát ${cfg.kind}`);
+      const date = $('#isDate', view).value || isoOf(new Date()), note = $('#isNote', view).value.trim();
+      const rows = lines.map(l => ({ [LG.date]: date, [LG.kho]: kho, [LG.type]: type, [LG.code]: l.x.code, [LG.qty]: l.q,
+        ...(p ? { [LG.dept]: p.dept || '', [LG.who]: p.name, [LG.msnv]: p.msnv } : {}), ...(note ? { [LG.note]: note } : {}) }));
+      enqueue('appendMany', { sheet: name, rows, dataStart: def.dataStart, lastCol: def.lastCol });
+      toast(`Đã ghi ${rows.length} dòng ${type.toLowerCase()}${p ? ' cho ' + p.name : ''}`);
+      vs.qty = {};
+      route(true);
+    };
+  }
+
   /* ------------------------------------------------------------------ BÁO CÁO PDA (theo kho, sao chép gửi nhóm)
    * Lấy từ Thống kê PDA: tổng máy đang quản lý, hoạt động tốt theo model, hư hỏng (mô tả, ngày hư,
    * dự kiến sửa xong), chờ sửa / đang sửa, chờ thanh lý; kèm cấp phát trong ngày và danh mục thanh lý. */
@@ -4454,7 +4591,7 @@
         </dl>
         <h4>Nhập – Xuất – Tồn (GĐ2)</h4>
         <dl>
-          <dt>Ghi phiếu</dt><dd>Sổ Nhập – Xuất NVL / CCDC → “＋ Thêm dòng”: ngày, kho, loại giao dịch, mã, số lượng, bộ phận / kho đối ứng, MSNV (tên người nhận tự điền). Tên, ĐVT, đơn giá, thành tiền do Sheet tự lấy theo danh mục. Lọc sổ theo thời gian: ô <b>Từ … đến …</b> hoặc <b>Chọn nhanh</b> (hôm nay, 7 ngày, tuần, tháng) – dùng cùng lúc với lọc theo cột.</dd>
+          <dt>Ghi phiếu</dt><dd>Sổ Nhập – Xuất NVL / CCDC → “＋ Thêm dòng”: ngày, kho, loại giao dịch, mã, số lượng, bộ phận / kho đối ứng, MSNV (tên người nhận tự điền). Tên, ĐVT, đơn giá, thành tiền do Sheet tự lấy theo danh mục. Sổ có 2 tab ở đầu trang: <b>📤 Cấp phát</b> – chọn người nhận (MSNV), gõ số lượng ở các mã cần cấp rồi bấm <b>Ghi</b> (mỗi mã 1 dòng sổ); mã xuất thường xuyên (≥ 2 lượt / 30 ngày) tự hiện, mã khác bấm ◌ / 👁 để Hiện / Ẩn. <b>🕘 Lịch sử cấp phát</b> – bảng sổ đầy đủ với các bộ lọc. Lọc sổ theo thời gian: ô <b>Từ … đến …</b> hoặc <b>Chọn nhanh</b> (hôm nay, 7 ngày, tuần, tháng) – dùng cùng lúc với lọc theo cột.</dd>
           <dt>Loại giao dịch</dt><dd><b>Nhập</b> · <b>Xuất</b> (phải có người nhận) · <b>Điều chuyển đi</b> + <b>Điều chuyển đến</b> (ghi 2 dòng, mỗi kho 1 dòng) · <b>Xuất hủy / hao hụt</b> · riêng CCDC có <b>Thu hồi nhập kho</b>. Cột “Kiểm tra” báo dòng thiếu dữ liệu hoặc sai mã.</dd>
           <dt>Tồn kho</dt><dd><b>Tồn đầu</b> = tồn chốt 7:00 sáng; <b>Nhập trong tháng</b>; <b>Xuất hôm nay</b> và <b>Xuất trong tháng</b>; <b>Tồn cuối</b> = Tồn đầu + Nhập hôm nay − Xuất hôm nay. Tab “Cần đặt” liệt kê mã dưới mức Min. Tồn đầu kỳ (khi bắt đầu dùng hệ thống) nhập ở “⚙ Bảng gốc”. Mặc định sắp theo <b>tồn cuối nhiều nhất</b>; bấm tiêu đề cột (Mã, Tên, Tồn cuối…) để sắp xếp, bấm lần 2 để đảo chiều. <b>＋ Thêm NVL / CCDC mới</b>: chọn nhóm → mã tự gợi ý (cùng cửa sổ với nút “＋ Mã mới” khi nhập phiếu). <b>🗑</b> ở dòng tồn = 0 hoặc “🗑 Xóa mã không dùng”: mã chuyển sang Ngừng dùng, ẩn khỏi tồn kho (lịch sử giữ nguyên, dùng lại được).</dd>
           <dt>Kiểm kê</dt><dd>Ghi số đếm thực tế theo kỳ (tuần / tháng / quý / trước – sau event) để đối chiếu với tồn cuối.</dd>

@@ -623,3 +623,19 @@ html.side-mini .nav-item.active::before { left: -6px; }
 .date-filter { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; }
 .date-filter .input { width: 150px; padding: 7px 8px; }
 .date-filter .select { width: auto; }
+/* V13: sổ nhập – xuất · tab Cấp phát / Lịch sử cấp phát */
+.lv-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.lv-tabs { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.lv-tab { border: 0; background: transparent; color: var(--muted); padding: 6px 12px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; }
+.lv-tab:hover { color: var(--text); }
+.lv-tab.active { background: var(--brand); color: #fff; }
+.issue-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--brand-soft); }
+.issue-bar .field { margin: 0; min-width: 140px; }
+.issue-bar .field.grow { flex: 1; min-width: 220px; }
+.issue-bar label { font-size: 12px; }
+.tbl.issue td { vertical-align: middle; }
+.tbl.issue .is-qty { width: 100px; text-align: right; padding: 6px 8px; font-weight: 700; }
+.tbl.issue tr.is-off td { opacity: .55; }
+.tbl.issue tr.has-qty td { background: var(--amber-soft); opacity: 1; }
+.tbl.issue .eye { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; width: 32px; height: 28px; cursor: pointer; font-size: 14px; }
+.tbl.issue .eye.on { border-color: var(--brand); background: var(--brand-soft); }
