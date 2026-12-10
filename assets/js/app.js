@@ -951,6 +951,7 @@
         <div class="toolbar">
           <div class="search"><input class="input" id="q" placeholder="Tìm trong bảng… (phím /)" value="${esc(vs.q)}"></div>
           ${def.type !== 'calendar' ? filterSelects(def, vs) : ''}
+          ${def.dateFilter ? dateFilterBox(vs) : ''}
           <div class="right">
             ${def.addRow ? `<button class="btn primary need-edit" id="addRow">＋ Thêm dòng</button>` : ''}
             ${schemaOf(def.name).type === "stock" ? `<button class="btn" id="stockBack">← Báo cáo tồn kho</button>` : schemaOf(def.name).type === "bhld" ? `<button class="btn" id="stockBack">← Danh sách nón / áo</button>` : schemaOf(def.name).type === "staff" ? `<button class="btn" id="stockBack">← Danh sách nhân viên</button>` : schemaOf(def.name).type === "pdaloan" ? `<button class="btn" id="stockBack">← Cấp phát dạng danh sách</button>` : schemaOf(def.name).type === "gloves" ? `<button class="btn" id="stockBack">← Trang găng tay</button>` : schemaOf(def.name).type === "evccdc" ? `<button class="btn" id="stockBack">← CCDC đảm bảo</button>` : ""}
@@ -968,6 +969,7 @@
     $$('[data-stg]', view).forEach(b => b.onclick = () => { vs.stg = b.dataset.stg; vs.page = 1; renderSheet(view, name); });
     if (name === PDA_DEV && vs.stg === 'need') { const tb = $('[data-stg]', view).closest('.toolbar'); tb.insertAdjacentHTML('afterend', pdaNeedPanel()); bindPdaNeed($('#pdaNeed', view)); }
     $('#q').addEventListener('input', debounce(e => { vs.q = e.target.value; vs.page = 1; draw(); }, 200));
+    if (def.dateFilter) bindDateFilter(view, vs, () => { vs.page = 1; draw(); });
     if ($('#fcol')) {
       $('#fcol').onchange = e => { vs.fcol = e.target.value; vs.fval = ''; vs.page = 1; renderSheet(view, name); };
       if ($('#fval')) $('#fval').onchange = e => { vs.fval = e.target.value; vs.page = 1; draw(); };
@@ -1005,6 +1007,40 @@
       ${fc ? `<select class="select" id="fval"><option value="">— Tất cả —</option>${(fc._num ? ['> 0', '= 0', ...(fc.editCol ? ['✎ chỉnh tay'] : [])] : [...fc._distinct].sort()).map(v => `<option ${v === vs.fval ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>` : ''}`;
   }
 
+  /** Ô lọc theo thời gian: Từ ngày – Đến ngày + chọn nhanh */
+  function dateFilterBox(vs) {
+    const q = [['today', 'Hôm nay'], ['7', '7 ngày'], ['week', 'Tuần này'], ['month', 'Tháng này'], ['lastmonth', 'Tháng trước']];
+    return `<div class="date-filter" title="Lọc theo ngày giao dịch">
+      <span class="muted">Từ</span><input class="input" type="date" id="dfFrom" value="${esc(vs.d1 || '')}">
+      <span class="muted">đến</span><input class="input" type="date" id="dfTo" value="${esc(vs.d2 || '')}">
+      <select class="select" id="dfQuick"><option value="">Chọn nhanh…</option>${q.map(o => `<option value="${o[0]}">${o[1]}</option>`).join('')}</select>
+      ${vs.d1 || vs.d2 ? '<button class="btn sm" id="dfClear" type="button" title="Bỏ lọc ngày">✕</button>' : ''}</div>`;
+  }
+  function bindDateFilter(view, vs, redraw) {
+    const f = $('#dfFrom', view), t = $('#dfTo', view);
+    const apply = () => {
+      vs.d1 = f.value; vs.d2 = t.value;
+      if (vs.d1 && vs.d2 && vs.d1 > vs.d2) { [vs.d1, vs.d2] = [vs.d2, vs.d1]; f.value = vs.d1; t.value = vs.d2; }
+      redraw(); syncClear();
+    };
+    const syncClear = () => {
+      let c = $('#dfClear', view);
+      if ((vs.d1 || vs.d2) && !c) { $('#dfQuick', view).insertAdjacentHTML('afterend', '<button class="btn sm" id="dfClear" type="button" title="Bỏ lọc ngày">✕</button>'); c = $('#dfClear', view); }
+      if (!(vs.d1 || vs.d2) && c) c.remove();
+      if (c && !c.onclick) c.onclick = () => { f.value = t.value = ''; apply(); };
+    };
+    f.addEventListener('change', apply); t.addEventListener('change', apply);
+    $('#dfQuick', view).onchange = e => {
+      const k = e.target.value; e.target.value = ''; if (!k) return;
+      const t0 = today0();
+      let a = t0, b = t0;
+      if (k === '7') { a = new Date(t0); a.setDate(a.getDate() - 6); }
+      else if (k !== 'today') [a, b] = periodRange(k);
+      f.value = isoOf(a); t.value = isoOf(b); apply();
+    };
+    syncClear();
+  }
+
   function visibleCols(def) {
     if (!def.khoGroups || state.kho === 'ALL') return def.cols;
     return def.cols.filter(c => !c.kho || c.kho === state.kho);
@@ -1014,6 +1050,11 @@
     const vs = viewState(def.name), k = state.kho;
     let rows = tableRows(def);
     if (def.khoCol && k !== 'ALL') rows = rows.filter(r => String(val(def.name, r, colNum(def.khoCol))) === k);
+    // Lọc theo thời gian (tự chọn ngày) – kết hợp với các bộ lọc khác
+    if (def.dateFilter && (vs.d1 || vs.d2)) {
+      const c = colNum(def.dateFilter), a = vs.d1 ? toDate(vs.d1) : null, b = vs.d2 ? toDate(vs.d2) : null;
+      rows = rows.filter(r => { const d = toDate(val(def.name, r, c), true); return d && (!a || d >= a) && (!b || d <= b); });
+    }
     if (def.name === PDA_DEV && vs.stg && vs.stg !== 'need') rows = rows.filter(r => pdaStatusGroup(val(def.name, r, 5)) === vs.stg);
     if (vs.fcol && vs.fval) {
       const c = colNum(vs.fcol);
@@ -4413,7 +4454,7 @@
         </dl>
         <h4>Nhập – Xuất – Tồn (GĐ2)</h4>
         <dl>
-          <dt>Ghi phiếu</dt><dd>Sổ Nhập – Xuất NVL / CCDC → “＋ Thêm dòng”: ngày, kho, loại giao dịch, mã, số lượng, bộ phận / kho đối ứng, MSNV (tên người nhận tự điền). Tên, ĐVT, đơn giá, thành tiền do Sheet tự lấy theo danh mục.</dd>
+          <dt>Ghi phiếu</dt><dd>Sổ Nhập – Xuất NVL / CCDC → “＋ Thêm dòng”: ngày, kho, loại giao dịch, mã, số lượng, bộ phận / kho đối ứng, MSNV (tên người nhận tự điền). Tên, ĐVT, đơn giá, thành tiền do Sheet tự lấy theo danh mục. Lọc sổ theo thời gian: ô <b>Từ … đến …</b> hoặc <b>Chọn nhanh</b> (hôm nay, 7 ngày, tuần, tháng) – dùng cùng lúc với lọc theo cột.</dd>
           <dt>Loại giao dịch</dt><dd><b>Nhập</b> · <b>Xuất</b> (phải có người nhận) · <b>Điều chuyển đi</b> + <b>Điều chuyển đến</b> (ghi 2 dòng, mỗi kho 1 dòng) · <b>Xuất hủy / hao hụt</b> · riêng CCDC có <b>Thu hồi nhập kho</b>. Cột “Kiểm tra” báo dòng thiếu dữ liệu hoặc sai mã.</dd>
           <dt>Tồn kho</dt><dd><b>Tồn đầu</b> = tồn chốt 7:00 sáng; <b>Nhập trong tháng</b>; <b>Xuất hôm nay</b> và <b>Xuất trong tháng</b>; <b>Tồn cuối</b> = Tồn đầu + Nhập hôm nay − Xuất hôm nay. Tab “Cần đặt” liệt kê mã dưới mức Min. Tồn đầu kỳ (khi bắt đầu dùng hệ thống) nhập ở “⚙ Bảng gốc”. Mặc định sắp theo <b>tồn cuối nhiều nhất</b>; bấm tiêu đề cột (Mã, Tên, Tồn cuối…) để sắp xếp, bấm lần 2 để đảo chiều. <b>＋ Thêm NVL / CCDC mới</b>: chọn nhóm → mã tự gợi ý (cùng cửa sổ với nút “＋ Mã mới” khi nhập phiếu). <b>🗑</b> ở dòng tồn = 0 hoặc “🗑 Xóa mã không dùng”: mã chuyển sang Ngừng dùng, ẩn khỏi tồn kho (lịch sử giữ nguyên, dùng lại được).</dd>
           <dt>Kiểm kê</dt><dd>Ghi số đếm thực tế theo kỳ (tuần / tháng / quý / trước – sau event) để đối chiếu với tồn cuối.</dd>

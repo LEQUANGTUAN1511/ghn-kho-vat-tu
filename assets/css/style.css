@@ -619,3 +619,7 @@ html.side-mini .nav-item.active::before { left: -6px; }
 .tbl.ncc .ncc-p { text-align: right; max-width: 150px; margin-left: auto; }
 .tbl.ncc .ncc-diff { width: 110px; font-size: 12.5px; }
 .appr-round { font-weight: 700; font-size: 13px; color: var(--brand-strong); margin-bottom: 6px; }
+/* V12: lọc sổ nhập – xuất theo ngày */
+.date-filter { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; }
+.date-filter .input { width: 150px; padding: 7px 8px; }
+.date-filter .select { width: auto; }

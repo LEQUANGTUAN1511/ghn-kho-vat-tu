@@ -116,6 +116,14 @@ git add . && git commit -m "Cập nhật" && git push
 
 ---
 
+## Bản cập nhật V12 (10/12/2026) – chỉ đổi web
+
+**Cách cập nhật:** tải lên GitHub `assets/js/app.js`, `assets/js/config.js`, `assets/css/style.css`, `README.md`. **Không cần** sửa Apps Script.
+
+| Mục | Thay đổi |
+|---|---|
+| **Sổ Nhập – Xuất NVL / CCDC** | Giữ nguyên bộ lọc cũ (Lọc theo cột, tìm kiếm, lọc kho) và thêm **Lọc theo thời gian**: chọn *Từ ngày – Đến ngày* hoặc *Chọn nhanh* (Hôm nay, 7 ngày, Tuần này, Tháng này, Tháng trước), ✕ để bỏ. Các bộ lọc dùng cùng lúc; dòng *Tổng thành tiền* tính theo kết quả đang lọc. |
+
 ## Bản cập nhật V11 (09/12/2026)
 
 **Cách cập nhật (làm 1 lần):**
