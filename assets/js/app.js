@@ -628,6 +628,11 @@
     else if (h === '#/cai-dat') renderSettings(view);
     else if (h === '#/phan-quyen') renderPerm(view);
     else if (h === '#/bao-cao-pda') renderPdaReport(view);
+    else if ((m = /^#\/dv\/(.+)$/.exec(h))) {   // link trong mail gửi người duyệt → mở thẳng phiếu
+      const id = m[1]; history.replaceState(null, '', '#/sheet/DV_MUA_NGOAI');
+      renderSheet(view, 'DV_MUA_NGOAI');
+      const x = dvList().find(i => i.id === id); if (x) setTimeout(() => openDVDrawer(x.r), 50); else toast('Không tìm thấy phiếu ' + id, 'warn');
+    }
     else { const k = state.kho === 'ALL' ? null : state.kho; renderOverview(view); loanAlerts(view, k); gloveAlert(view, k); dvAlert(view, k); taskAlert(view, k); }
     if (keepScroll) {
       window.scrollTo(0, y);
@@ -1358,7 +1363,7 @@
       <dt>Thói quen</dt><dd>Đầu ngày xem tab “Quá hạn” và “Hôm nay”. Cuối tuần nhóm theo người phụ trách và rà mục “Dễ bị sót”.</dd></dl>
       <h2>Dành cho Quản lý: Dịch vụ mua ngoài</h2><dl>
       <dt>Dùng khi nào</dt><dd>Mua CCDC không có trong hệ thống kho, hoặc thuê dịch vụ nhà cung cấp: vệ sinh máy lạnh, xịt côn trùng, sửa chữa nhà vệ sinh…</dd>
-      <dt>Thông tin</dt><dd>Mỗi yêu cầu chia 6 phần theo thứ tự: ① Thông tin yêu cầu (nội dung, loại, mức độ, kho, bộ phận yêu cầu) · ② Người thực hiện &amp; tiến độ · ③ Timeline dự kiến · ④ Nhà cung cấp &amp; chi phí (bảng so sánh báo giá 2–3 NCC, tích ◉ chọn NCC thực hiện; chọn NCC không rẻ nhất phải ghi lý do) · ⑤ Phê duyệt: Vòng duyệt 1 (bắt buộc) và Vòng duyệt 2 (nhập người duyệt vòng 2 nếu cần – duyệt vòng 1 xong chuyển “Chờ duyệt vòng 2”) · ⑥ Giải trình. Bắt buộc: nội dung, bộ phận yêu cầu, người thực hiện, ngày hoàn thành dự kiến; từ bước “Chờ duyệt” trở đi phải có người duyệt.</dd>
+      <dt>Thông tin</dt><dd>Mỗi yêu cầu chia 6 phần theo thứ tự: ① Thông tin yêu cầu (nội dung, loại, mức độ, kho, bộ phận yêu cầu) · ② Người thực hiện &amp; tiến độ · ③ Timeline dự kiến · ④ Nhà cung cấp &amp; chi phí (bảng so sánh báo giá 2–3 NCC, tích ◉ chọn NCC thực hiện; chọn NCC không rẻ nhất phải ghi lý do) · ⑤ Phê duyệt: Vòng duyệt 1 (bắt buộc) và Vòng duyệt 2 (nhập người duyệt vòng 2 nếu cần – duyệt vòng 1 xong chuyển “Chờ duyệt vòng 2”) · ⑥ Giải trình. Bắt buộc: nội dung, bộ phận yêu cầu, người thực hiện, ngày hoàn thành dự kiến; từ bước “Chờ duyệt” trở đi phải có người duyệt. Chỉ <b>người tạo phiếu</b> (và Quản trị) sửa được phiếu; người duyệt chỉ bấm Duyệt / Từ chối. Mỗi vòng duyệt ghi Chức vụ + Email người duyệt, bấm <b>📧 Gửi</b> để gửi thông tin phiếu tới mail người duyệt (có nút mở thẳng phiếu).</dd>
       <dt>Ai làm gì</dt><dd><b>Người thực hiện</b> đi báo giá, bấm “Gửi duyệt”, sau khi được duyệt thì “Bắt đầu thực hiện”, “Bàn giao – chờ nghiệm thu”, “Nghiệm thu – Hoàn thành”. <b>Người duyệt yêu cầu</b> xem nội dung, chi phí rồi bấm “Duyệt” hoặc “Từ chối” (từ chối phải ghi lý do ở Giải trình). Chỉ tài khoản có quyền Người duyệt yêu cầu mới thấy nút Duyệt / Từ chối.</dd>
       <dt>Tiến độ</dt><dd>Đang báo giá → Chờ duyệt → Đã duyệt → Đang thực hiện → Chờ nghiệm thu → Hoàn thành (hoặc dừng ở Từ chối / Hủy). Trong chi tiết yêu cầu có nút chuyển sang bước kế tiếp: Duyệt / Từ chối tự ghi ngày duyệt; Nghiệm thu tự ghi ngày hoàn thành thực tế.</dd>
       <dt>Giải trình</dt><dd>Bắt buộc khi yêu cầu quá hạn timeline, hoàn thành trễ, chi phí thực tế vượt dự kiến, bị từ chối hoặc hủy. Tab “Thiếu giải trình” liệt kê các yêu cầu còn thiếu.</dd>
@@ -3071,9 +3076,9 @@
   const ISSUE_TYPES = { NVL: ['Xuất', 'Nhập', 'Xuất hủy / hao hụt'], CCDC: ['Xuất', 'Nhập', 'Thu hồi nhập kho', 'Xuất hủy / hao hụt'] };
   const ISSUE_FREQ = 2;   // số lượt xuất trong 30 ngày để mã tự hiện
 
-  const ledgerTabs = (name, cur) => `<div class="lv-tabs">${[['issue', '📤 Cấp phát'], ['hist', '🕘 Lịch sử cấp phát']].map(t => `<button type="button" class="lv-tab ${cur === t[0] ? 'active' : ''}" data-lv="${t[0]}">${t[1]}</button>`).join('')}</div>`;
+  const ledgerTabs = (name, cur) => `<div class="lv-tabs">${[['issue', '📋 Phiếu cấp phát'], ['hist', '🕘 Lịch sử cấp phát'], ['stat', '📊 Thống kê & đề xuất đặt']].map(t => `<button type="button" class="lv-tab ${cur === t[0] ? 'active' : ''}" data-lv="${t[0]}">${t[1]}</button>`).join('')}</div>`;
   function bindLedgerTabs(view, name) {
-    $$('[data-lv]', view).forEach(b => b.onclick = () => { viewState(name).lv = b.dataset.lv; route(); });
+    $$('[data-lv]', view).forEach(b => b.onclick = () => { const vs = viewState(name); vs.lv = b.dataset.lv; if (b.dataset.lv === 'issue' && vs.lvWas === 'issue') vs.slip = ''; vs.lvWas = b.dataset.lv; route(); });
   }
 
   function issueItems(name, kho) {
@@ -3099,101 +3104,289 @@
     });
   }
 
+  /* ---------- PHIẾU CẤP PHÁT (order theo ngày) ----------
+   * Đầu phiếu ở tab PHIEU_NX; từng dòng mã nằm trong sổ (cột B = Số phiếu, ghi chú "Order" / "Phát sinh: …").
+   * Quy trình: bộ phận order cho ngày sử dụng → trong / cuối ca ghi thêm phát sinh → Treo khi chưa xong → Hoàn thành. */
+  const PNX = 'PHIEU_NX', PX = { no: 1, kind: 2, date: 3, kho: 4, dept: 5, msnv: 6, who: 7, st: 8, note: 9, created: 10, doneAt: 11, by: 12 };
+  const SLIP_ST = ['Đang mở', 'Treo', 'Hoàn thành'];
+  const slipCls = s => s === 'Hoàn thành' ? 'green' : s === 'Treo' ? 'amber' : 'blue';
+  function slipList(kind) {
+    const s = sh(PNX), out = []; if (!s) return out;
+    for (let r = 5; r <= s.v.length; r++) {
+      const no = plain(val(PNX, r, PX.no)).trim(); if (!no || plain(val(PNX, r, PX.kind)).trim() !== kind) continue;
+      const g = c => plain(val(PNX, r, c)).trim();
+      out.push({ r, no, date: toDate(val(PNX, r, PX.date), true), kho: g(PX.kho), dept: g(PX.dept), msnv: g(PX.msnv), who: g(PX.who), st: g(PX.st) || 'Đang mở', note: g(PX.note), doneAt: g(PX.doneAt) });
+    }
+    return out;
+  }
+  function slipLines(name, no) {
+    const s = sh(name), out = []; if (!s || !no) return out;
+    for (let r = 5; r <= s.v.length; r++) {
+      if (plain(val(name, r, LG.no)).trim() !== no) continue;
+      const code = plain(val(name, r, LG.code)).trim(); if (!code) continue;
+      const note = plain(val(name, r, LG.note)).trim();
+      out.push({ r, code, nm: plain(val(name, r, LG.name)), u: plain(val(name, r, LG.unit)), q: num(val(name, r, LG.qty)) || 0, note, extra: /^phát sinh/i.test(note) });
+    }
+    return out;
+  }
+  function nextSlipNo(kind, kho, iso) {
+    const d = toDate(iso), pre = `${kind === 'NVL' ? 'PX' : 'PC'}${String(d.getFullYear()).slice(2)}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${khoShort(kho)}-`;
+    let max = 0; slipList(kind).forEach(x => { if (x.no.startsWith(pre)) max = Math.max(max, Number(x.no.slice(pre.length)) || 0); });
+    return pre + String(max + 1).padStart(2, '0');
+  }
+
   function renderIssue(view, name) {
-    const sc = schemaOf(name), cfg = sc.issue, vs = viewState(name), edit = canEdit(), def = tableDef(name);
-    setCrumb(sc.title, 'Cấp phát');
-    const kho = state.kho !== 'ALL' ? state.kho : (vs.ikho || 'HCM20');
-    vs.iff = vs.iff || 'show'; vs.itype = vs.itype || 'Xuất'; vs.qty = vs.qty || {}; vs.idate = vs.idate || isoOf(new Date());
-    const items = issueItems(name, kho), shown = items.filter(x => x.shown);
-    const people = peopleList();
-    const outToday = items.reduce((a, x) => a + (x.today ? 1 : 0), 0);
-    const low = shown.filter(x => x.end !== null && x.end <= 0).length;
-    const s = sh(NXH);
+    const vs = viewState(name);
+    if (vs.lv === 'stat') return renderIssueStat(view, name);
+    if (vs.slip && slipList(schemaOf(name).issue.kind).some(x => x.no === vs.slip)) return renderSlip(view, name, vs.slip);
+    vs.slip = '';
+    return renderSlips(view, name);
+  }
+
+  /** Danh sách phiếu theo ngày */
+  function renderSlips(view, name) {
+    const sc = schemaOf(name), cfg = sc.issue, vs = viewState(name), edit = canEdit();
+    setCrumb(sc.title, 'Phiếu cấp phát');
+    vs.sdate = vs.sdate || isoOf(new Date()); vs.sst = vs.sst || 'all';
+    const k = state.kho === 'ALL' ? null : state.kho;
+    const all = slipList(cfg.kind).filter(x => !k || x.kho === k);
+    const day = all.filter(x => x.date && isoOf(x.date) === vs.sdate);
+    const pending = all.filter(x => x.st !== 'Hoàn thành' && x.date && isoOf(x.date) < isoOf(today0()));
+    const L = day.filter(x => vs.sst === 'all' || x.st === vs.sst);
+    const linesOf = no => slipLines(name, no);
+    const s = sh(PNX);
+    const shift = n => { const d = toDate(vs.sdate); d.setDate(d.getDate() + n); return isoOf(d); };
+    const card = x => { const ls = linesOf(x.no), ord = ls.filter(l => !l.extra), ex = ls.filter(l => l.extra);
+      return `<div class="slip-card" data-slip="${esc(x.no)}" role="button" tabindex="0">
+        <div class="slip-top"><b>${esc(x.no)}</b><span class="chip ${slipCls(x.st)}">${esc(x.st)}</span></div>
+        <div class="slip-dept">${esc(x.dept || '—')}${x.kho ? ' · ' + esc(x.kho) : ''}</div>
+        <div class="muted" style="font-size:12.5px">👤 ${esc(x.who || '—')}${x.msnv ? ' (' + esc(x.msnv) + ')' : ''} · 📅 ${x.date ? dmy(isoOf(x.date)) : ''}</div>
+        <div class="slip-nums"><span>${new Set(ls.map(l => l.code)).size} mã</span><span>Order ${ord.length} dòng</span>${ex.length ? `<span class="c-amber">Phát sinh ${ex.length}</span>` : ''}</div>
+        ${x.note ? `<div class="muted" style="font-size:12px">📝 ${esc(x.note)}</div>` : ''}</div>`; };
     view.innerHTML = `
-      <div class="kpis">
-        ${kpi('Mã đang hiện', shown.length, `${items.filter(x => x.auto).length} mã xuất thường xuyên (≥ ${ISSUE_FREQ} lượt / 30 ngày)`, 'blue')}
-        ${kpi('Mã đã xuất hôm nay', outToday, kho, outToday ? 'amber' : '')}
-        ${kpi('Mã đang hiện đã hết hàng', low, 'Tồn cuối ≤ 0', low ? 'red' : 'green')}
-        ${kpi('Tổng mã ' + cfg.kind, items.length, 'Đang dùng trong danh mục', '')}
-      </div>
-      <div class="card mt">
+      <div class="card">
         <div class="card-h"><div><div class="lv-head"><h3>${esc(String(val(name, 1, 1) || sc.title))}</h3>${ledgerTabs(name, 'issue')}</div>
-          <div class="sub" style="margin-top:3px">Chọn <b>người nhận</b> (nhập MSNV – tên, bộ phận tự hiện; người mới điền 1 lần) → gõ <b>số lượng</b> ở các mã cần cấp → bấm <b>Ghi</b>. Mỗi mã thành 1 dòng trong sổ (xem ở “Lịch sử cấp phát”). Điều chuyển kho dùng “＋ Thêm dòng”.${s && s.local ? ' <b class="warn-text">Tab NX_HIEN_THI chưa có trên Google Sheet – chạy setupV13 (hoặc bấm Hiện / Ẩn lần đầu để tự tạo).</b>' : ''}</div></div>
-          <div class="right"><button class="btn need-edit" id="isAdd">＋ Thêm dòng</button></div></div>
-        <div class="issue-bar">
-          <div class="field"><label for="isDate">Ngày</label><input class="input" type="date" id="isDate" value="${esc(vs.idate)}" ${edit ? '' : 'disabled'}></div>
-          ${state.kho === 'ALL' ? `<div class="field"><label for="isKho">Kho</label><select class="select" id="isKho">${KHO_CODES.map(c => `<option ${c === kho ? 'selected' : ''}>${c}</option>`).join('')}</select></div>` : `<div class="field"><label>Kho</label><div class="ro"><span class="chip brand">${esc(kho)}</span></div></div>`}
-          <div class="field"><label for="isType">Loại giao dịch</label><select class="select" id="isType" ${edit ? '' : 'disabled'}>${ISSUE_TYPES[cfg.kind].map(t => `<option ${t === vs.itype ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
-          <div class="field grow"><label>Người nhận (MSNV)${vs.itype === 'Xuất' ? ' <span class="req">*</span>' : ''}</label><div id="isWho"></div></div>
-          <div class="field grow"><label for="isNote">Ghi chú</label><input class="input" id="isNote" value="${esc(vs.inote || '')}" placeholder="VD: cấp cho ca đêm" ${edit ? '' : 'disabled'}></div>
-          <div class="field"><label>&nbsp;</label><button class="btn primary need-edit" id="isGo" type="button" disabled>✓ Ghi</button></div>
+          <div class="sub" style="margin-top:3px">Mỗi phiếu = 1 bộ phận order cho <b>1 ngày sử dụng</b> (VD ngày 24 Sort order cho ngày 25). Mở phiếu → thêm mã + số lượng; trong / cuối ca ghi tiếp <b>phát sinh</b> vào cùng phiếu. Chưa xong bấm <b>⏸ Treo</b>, cuối ca bấm <b>✓ Hoàn thành</b>. Các dòng nằm trong “Lịch sử cấp phát”.${s && s.local ? ' <b class="warn-text">Tab PHIEU_NX chưa có trên Google Sheet – chạy setupV14 (hoặc tạo phiếu đầu tiên để tự tạo).</b>' : ''}</div></div>
+          <div class="right"><button class="btn primary need-edit" id="slNew">＋ Tạo phiếu</button></div></div>
+        ${pending.length ? `<div class="task-alert amber" style="margin:12px 16px 0">⚠ Còn <b>${pending.length}</b> phiếu ngày trước chưa hoàn thành: ${pending.slice(0, 6).map(x => `<a href="#" data-slip="${esc(x.no)}">${esc(x.no)}</a>`).join(', ')}${pending.length > 6 ? '…' : ''}</div>` : ''}
+        <div class="toolbar">
+          <div class="slip-date"><button class="btn sm" data-shift="-1" type="button" title="Ngày trước">◀</button><input class="input" type="date" id="slDate" value="${esc(vs.sdate)}"><button class="btn sm" data-shift="1" type="button" title="Ngày sau">▶</button><button class="btn sm" id="slToday" type="button">Hôm nay</button></div>
+          <div class="right"><div class="tabs">${[['all', 'Tất cả'], ...SLIP_ST.map(x => [x, x])].map(t => `<button class="tab ${vs.sst === t[0] ? 'active' : ''}" data-sst="${esc(t[0])}">${t[1]} <span class="tcount">${t[0] === 'all' ? day.length : day.filter(x => x.st === t[0]).length}</span></button>`).join('')}</div></div>
+        </div>
+        <div class="slip-grid">${L.map(card).join('') || `<div class="empty">Chưa có phiếu cấp phát cho ngày ${dmy(vs.sdate)}${k ? ' · ' + esc(k) : ''}.${edit ? ' Bấm “＋ Tạo phiếu”.' : ''}</div>`}</div>
+      </div>`;
+    bindLedgerTabs(view, name);
+    $$('[data-slip]', view).forEach(el => el.onclick = e => { e.preventDefault(); vs.slip = el.dataset.slip; route(); });
+    $$('[data-sst]', view).forEach(b => b.onclick = () => { vs.sst = b.dataset.sst; renderSlips(view, name); });
+    $$('[data-shift]', view).forEach(b => b.onclick = () => { vs.sdate = shift(+b.dataset.shift); renderSlips(view, name); });
+    $('#slDate', view).onchange = e => { vs.sdate = e.target.value || isoOf(new Date()); renderSlips(view, name); };
+    $('#slToday', view).onclick = () => { vs.sdate = isoOf(new Date()); renderSlips(view, name); };
+    $('#slNew', view).onclick = () => openSlipNew(name);
+  }
+
+  function openSlipNew(name) {
+    const cfg = schemaOf(name).issue, vs = viewState(name), people = peopleList(), depts = staffDepts(people);
+    const k = state.kho === 'ALL' ? 'HCM20' : state.kho, t0 = today0(), tm = new Date(t0); tm.setDate(tm.getDate() + 1);
+    const m = modal(`<h3>＋ Tạo phiếu cấp phát ${cfg.kind}</h3>
+      <div class="form" style="margin-top:4px">
+        <div class="field"><label for="snDate">Ngày sử dụng</label><input class="input" type="date" id="snDate" value="${esc(vs.sdate || isoOf(t0))}">
+          <div class="row2" style="margin-top:4px"><button class="btn sm" type="button" data-d="${isoOf(t0)}">Hôm nay</button><button class="btn sm" type="button" data-d="${isoOf(tm)}">Ngày mai</button></div></div>
+        <div class="field"><label for="snKho">Kho</label><select class="select" id="snKho">${KHO_CODES.map(c => `<option ${c === k ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+        <div class="field full"><label>Người order (MSNV) <span class="req">*</span></label><div id="snWho"></div></div>
+        <div class="field"><label for="snDept">Bộ phận <span class="req">*</span></label><select class="select" id="snDept"><option value="">— Chọn bộ phận —</option>${depts.map(d => `<option>${esc(d)}</option>`).join('')}</select></div>
+        <div class="field"><label for="snNote">Ghi chú</label><input class="input" id="snNote" placeholder="VD: order cho ca đêm"></div>
+      </div>
+      <div class="row"><button class="btn" id="snCancel" type="button">Hủy</button><button class="btn primary" id="snOk" type="button">＋ Tạo phiếu</button></div>`, 'wide');
+    const pick = staffPicker(m.$('#snWho'), { people, onChange: p => { if (p && p.dept && !m.$('#snDept').dataset.touched) m.$('#snDept').value = p.dept; } });
+    m.$('#snDept').addEventListener('change', () => { m.$('#snDept').dataset.touched = '1'; });
+    m.$$('[data-d]').forEach(b => b.onclick = () => { m.$('#snDate').value = b.dataset.d; });
+    m.$('#snCancel').onclick = m.close;
+    m.$('#snOk').onclick = () => {
+      const p = pick.get(), dept = m.$('#snDept').value, date = m.$('#snDate').value, kho = m.$('#snKho').value;
+      if (!p) { toast('Nhập MSNV người order', 'warn'); pick.focus(); return; }
+      if (p.error) { toast(p.error, 'warn'); pick.focus(); return; }
+      if (!dept) { toast('Chọn bộ phận', 'warn'); m.$('#snDept').focus(); return; }
+      if (!date) { toast('Chọn ngày sử dụng', 'warn'); return; }
+      staffEnsure(Object.assign({}, p, { dept: p.dept || dept }), kho, `Tự thêm khi tạo phiếu cấp phát ${cfg.kind}`);
+      const no = nextSlipNo(cfg.kind, kho, date);
+      enqueue('append', { sheet: PNX, dataStart: 5, lastCol: 12, values: { [PX.no]: no, [PX.kind]: cfg.kind, [PX.date]: date, [PX.kho]: kho, [PX.dept]: dept, [PX.msnv]: p.msnv, [PX.who]: p.name,
+        [PX.st]: 'Đang mở', [PX.note]: m.$('#snNote').value.trim(), [PX.created]: new Date().toLocaleString('vi-VN'), [PX.by]: gloveBy() } });
+      toast(`Đã tạo phiếu ${no}`);
+      vs.slip = no; vs.sdate = date; vs.qty = {}; vs.smode = 'order';
+      m.close(); route();
+    };
+    setTimeout(() => pick.focus(), 60);
+  }
+
+  /** Chi tiết 1 phiếu: các mã đã order / phát sinh + thêm mã */
+  function renderSlip(view, name, no) {
+    const sc = schemaOf(name), cfg = sc.issue, vs = viewState(name), def = tableDef(name);
+    const x = slipList(cfg.kind).find(i => i.no === no), done = x.st === 'Hoàn thành', edit = canEdit() && !done;
+    setCrumb(sc.title, 'Phiếu ' + no);
+    vs.qty = vs.qty || {}; vs.iff = vs.iff || 'show'; vs.smode = vs.smode || 'order';
+    const lines = slipLines(name, no), by = {};
+    lines.forEach(l => { const o = by[l.code] || (by[l.code] = { code: l.code, nm: l.nm, u: l.u, ord: 0, ex: 0, notes: [] }); if (l.extra) { o.ex += l.q; if (l.note) o.notes.push(l.note.replace(/^phát sinh:?\s*/i, '')); } else o.ord += l.q; });
+    const items = issueItems(name, x.kho), shown = items.filter(i => i.shown);
+    items.forEach(i => { if (by[i.code]) { by[i.code].nm = by[i.code].nm || i.nm; by[i.code].u = by[i.code].u || i.u; } });
+    const groups = Object.values(by);
+    const tot = groups.reduce((a, o) => ({ ord: a.ord + o.ord, ex: a.ex + o.ex }), { ord: 0, ex: 0 });
+    const updSlip = (fields, msg) => { enqueue('update', { sheet: PNX, changes: Object.keys(fields).map(c => ({ row: x.r, col: +c, value: fields[c] })).concat([{ row: x.r, col: PX.by, value: gloveBy() }]) }); toast(msg); route(true); };
+    view.innerHTML = `
+      <div class="card">
+        <div class="card-h"><div><div class="lv-head"><h3>${esc(String(val(name, 1, 1) || sc.title))}</h3>${ledgerTabs(name, 'issue')}</div></div>
+          <div class="right"><button class="btn" id="spBack">← Danh sách phiếu</button><button class="btn" id="spPrint">⎙ In phiếu</button></div></div>
+        <div class="slip-head">
+          <div><div class="slip-no">${esc(no)} <span class="chip ${slipCls(x.st)}">${esc(x.st)}</span></div>
+            <div class="muted">📅 Ngày sử dụng <b>${x.date ? dmy(isoOf(x.date)) : ''}</b> · Kho <b>${esc(x.kho)}</b> · Bộ phận <b>${esc(x.dept)}</b> · 👤 ${esc(x.who)}${x.msnv ? ' (' + esc(x.msnv) + ')' : ''}${x.doneAt ? ' · hoàn thành ' + esc(x.doneAt) : ''}</div>
+            ${x.note ? `<div class="muted">📝 ${esc(x.note)}</div>` : ''}</div>
+          <div class="right need-edit">${x.st === 'Đang mở' ? '<button class="btn" id="spHold">⏸ Treo phiếu</button>' : x.st === 'Treo' ? '<button class="btn" id="spOpen">▶ Tiếp tục</button>' : ''}
+            ${!done ? '<button class="btn primary" id="spDone">✓ Hoàn thành</button>' : '<button class="btn" id="spReopen">↺ Mở lại phiếu</button>'}</div>
+        </div>
+        <div class="slip-sum">
+          ${groups.length ? `<div class="tbl-wrap" style="max-height:none"><table class="tbl"><thead><tr><th class="code">Mã</th><th>Tên</th><th>ĐVT</th><th class="num">Order</th><th class="num">Phát sinh</th><th class="num">Tổng cấp</th><th>Ghi chú phát sinh</th></tr></thead><tbody>
+            ${groups.map(o => `<tr><td class="code">${esc(o.code)}</td><td class="wrap">${esc(o.nm)}</td><td>${esc(o.u)}</td><td class="num">${o.ord ? o.ord.toLocaleString('vi-VN') : ''}</td><td class="num c-amber">${o.ex ? '+' + o.ex.toLocaleString('vi-VN') : ''}</td><td class="num strong">${(o.ord + o.ex).toLocaleString('vi-VN')}</td><td class="wrap muted">${esc(o.notes.join(' · '))}</td></tr>`).join('')}
+            </tbody><tfoot><tr><td colspan="3"><b>${groups.length} mã</b></td><td class="num"><b>${tot.ord.toLocaleString('vi-VN')}</b></td><td class="num c-amber"><b>${tot.ex ? '+' + tot.ex.toLocaleString('vi-VN') : ''}</b></td><td class="num"><b>${(tot.ord + tot.ex).toLocaleString('vi-VN')}</b></td><td></td></tr></tfoot></table></div>
+            <details class="slip-lines"><summary>Chi tiết ${lines.length} dòng trong sổ${edit ? ' (sửa số lượng / xóa dòng nhập nhầm)' : ''}</summary>
+              <table class="tbl"><tbody>${lines.map(l => `<tr data-lr="${l.r}"><td><span class="chip ${l.extra ? 'amber' : 'blue'}">${l.extra ? 'Phát sinh' : 'Order'}</span></td><td class="code">${esc(l.code)}</td><td class="wrap">${esc(l.nm)}</td>
+                <td class="num">${edit ? `<input class="input ln-q" type="number" min="0" step="any" value="${l.q}">` : l.q.toLocaleString('vi-VN')}</td><td class="wrap muted">${esc(l.note)}</td><td class="rowact">${edit ? '<button class="btn sm" data-ldel title="Xóa dòng">🗑</button>' : ''}</td></tr>`).join('')}</tbody></table></details>`
+          : '<div class="empty">Phiếu chưa có mã nào. Gõ số lượng ở danh sách bên dưới rồi bấm “＋ Thêm vào phiếu”.</div>'}
+        </div>
+        ${edit ? `<div class="issue-bar">
+          <div class="field"><label>Ghi vào phiếu dạng</label><div class="tabs">${[['order', '📋 Order'], ['extra', '➕ Phát sinh']].map(t => `<button type="button" class="tab ${vs.smode === t[0] ? 'active' : ''}" data-smode="${t[0]}">${t[1]}</button>`).join('')}</div></div>
+          ${vs.smode === 'extra' ? `<div class="field grow"><label for="spNote">Ghi chú phát sinh <span class="req">*</span></label><input class="input" id="spNote" value="${esc(vs.snote || '')}" placeholder="VD: tăng sản lượng ca đêm, hàng hư phải đóng lại…"></div>` : '<div class="field grow"><label>&nbsp;</label><div class="muted" style="font-size:12.5px;padding-top:8px">Số lượng order ban đầu cho ngày sử dụng. Thêm sau trong ngày → chọn “Phát sinh”.</div></div>'}
+          <div class="field"><label>&nbsp;</label><button class="btn primary" id="spAdd" type="button" disabled>＋ Thêm vào phiếu</button></div>
         </div>
         <div class="toolbar">
           <div class="tabs">${[['show', `👁 Đang hiện (${shown.length})`], ['hide', `Đã ẩn (${items.length - shown.length})`], ['all', `Tất cả (${items.length})`]].map(t => `<button class="tab ${vs.iff === t[0] ? 'active' : ''}" data-iff="${t[0]}">${t[1]}</button>`).join('')}</div>
           <div class="right"><div class="search"><input class="input" id="isq" placeholder="Tìm mã hoặc tên…" value="${esc(vs.iq || '')}"></div></div>
         </div>
-        <div id="isBody"></div>
+        <div id="isBody"></div>` : done ? '<div class="empty">Phiếu đã hoàn thành. Bấm “↺ Mở lại phiếu” nếu cần ghi thêm.</div>' : ''}
       </div>`;
     bindLedgerTabs(view, name);
-    const pick = staffPicker($('#isWho', view), { people, needDept: true, value: vs.iwho || '', placeholder: 'Nhập MSNV người nhận…' });
-    pick.input.addEventListener('input', () => { vs.iwho = pick.input.value; });
-    const sync = () => {
-      const n = Object.keys(vs.qty).filter(c => +vs.qty[c] > 0).length;
-      const go = $('#isGo', view); go.disabled = !n; go.textContent = n ? `✓ Ghi ${n} mã` : '✓ Ghi';
+    $('#spBack', view).onclick = () => { vs.slip = ''; vs.qty = {}; route(); };
+    $('#spPrint', view).onclick = () => window.print();
+    if ($('#spHold', view)) $('#spHold', view).onclick = () => updSlip({ [PX.st]: 'Treo' }, `Đã treo phiếu ${no}`);
+    if ($('#spOpen', view)) $('#spOpen', view).onclick = () => updSlip({ [PX.st]: 'Đang mở' }, `Tiếp tục phiếu ${no}`);
+    if ($('#spDone', view)) $('#spDone', view).onclick = () => {
+      if (Object.keys(vs.qty).some(c => +vs.qty[c] > 0) && !confirm('Còn số lượng đã gõ nhưng chưa bấm “Thêm vào phiếu”. Vẫn hoàn thành?')) return;
+      if (!lines.length && !confirm('Phiếu chưa có mã nào. Vẫn hoàn thành?')) return;
+      updSlip({ [PX.st]: 'Hoàn thành', [PX.doneAt]: new Date().toLocaleString('vi-VN') }, `✓ Hoàn thành phiếu ${no}`);
     };
+    if ($('#spReopen', view)) $('#spReopen', view).onclick = () => { if (confirm(`Mở lại phiếu ${no} để ghi thêm?`)) updSlip({ [PX.st]: 'Đang mở', [PX.doneAt]: '' }, `Đã mở lại phiếu ${no}`); };
+    $$('.slip-lines tr[data-lr]', view).forEach(tr => {
+      const r = +tr.dataset.lr, q = $('.ln-q', tr), del = $('[data-ldel]', tr);
+      if (q) q.addEventListener('change', () => { enqueue('update', { sheet: name, changes: [{ row: r, col: LG.qty, value: Math.max(0, +q.value || 0) }] }); toast('Đã sửa số lượng'); route(true); });
+      if (del) del.onclick = () => { if (confirm('Xóa dòng này khỏi phiếu?')) { enqueue('clearRow', { sheet: name, row: r, lastCol: def.lastCol }); toast('Đã xóa dòng'); route(true); } };
+    });
+    if (!edit) return;
+    $$('[data-smode]', view).forEach(b => b.onclick = () => { vs.smode = b.dataset.smode; renderSlip(view, name, no); });
+    if ($('#spNote', view)) $('#spNote', view).oninput = e => { vs.snote = e.target.value; };
+    const sync = () => { const n = Object.keys(vs.qty).filter(c => +vs.qty[c] > 0).length, b = $('#spAdd', view); b.disabled = !n; b.textContent = n ? `＋ Thêm ${n} mã vào phiếu` : '＋ Thêm vào phiếu'; };
     const draw = () => {
       const q = (vs.iq || '').trim().toLowerCase();
-      const L = items.filter(x => (vs.iff === 'all' || (vs.iff === 'show') === x.shown || +vs.qty[x.code] > 0) && (!q || `${x.code} ${x.nm}`.toLowerCase().includes(q)))
+      const L = items.filter(i => (vs.iff === 'all' || (vs.iff === 'show') === i.shown || +vs.qty[i.code] > 0) && (!q || `${i.code} ${i.nm}`.toLowerCase().includes(q)))
         .sort((a, b) => (b.shown - a.shown) || (b.f.n - a.f.n) || a.code.localeCompare(b.code));
-      $('#isBody', view).innerHTML = L.length ? `<div class="tbl-wrap"><table class="tbl issue"><thead><tr><th class="ck" title="Hiện / Ẩn">👁</th><th class="code">Mã</th><th>Tên</th><th>ĐVT</th><th class="num">Tồn cuối</th><th class="num" title="Số lượt / số lượng xuất trong 30 ngày">Xuất 30 ngày</th><th class="num">Đã xuất hôm nay</th><th class="num">Số lượng</th></tr></thead><tbody>
-        ${L.map(x => `<tr data-code="${esc(x.code)}" class="${x.shown ? '' : 'is-off'}${+vs.qty[x.code] > 0 ? ' has-qty' : ''}">
-          <td class="ck"><button class="eye ${x.shown ? 'on' : ''}" data-eye type="button" title="${x.shown ? 'Ẩn khỏi danh sách cấp phát' : 'Hiện ở danh sách cấp phát'}" ${edit ? '' : 'disabled'}>${x.shown ? '👁' : '◌'}</button></td>
-          <td class="code">${esc(x.code)}${x.auto && !x.rec ? ' <span class="chip blue" title="Tự hiện vì xuất thường xuyên">thường xuyên</span>' : ''}</td><td class="wrap">${esc(x.nm)}</td><td>${esc(x.u)}</td>
-          <td class="num strong ${x.end !== null && x.end <= 0 ? 'c-red' : ''}">${x.end === null ? '<span class="muted">—</span>' : x.end.toLocaleString('vi-VN')}</td>
-          <td class="num">${x.f.n ? `${x.f.n} lượt · ${x.f.q.toLocaleString('vi-VN')}` : '<span class="muted">—</span>'}</td>
-          <td class="num">${x.today ? x.today.toLocaleString('vi-VN') : ''}</td>
-          <td class="num"><input class="input is-qty" type="number" min="0" step="any" value="${vs.qty[x.code] || ''}" placeholder="0" ${edit ? '' : 'disabled'}></td></tr>`).join('')}
+      $('#isBody', view).innerHTML = L.length ? `<div class="tbl-wrap"><table class="tbl issue"><thead><tr><th class="ck" title="Hiện / Ẩn">👁</th><th class="code">Mã</th><th>Tên</th><th>ĐVT</th><th class="num">Tồn cuối</th><th class="num" title="Số lượt / số lượng xuất trong 30 ngày">Xuất 30 ngày</th><th class="num">Trong phiếu</th><th class="num">Số lượng ${vs.smode === 'extra' ? 'phát sinh' : 'order'}</th></tr></thead><tbody>
+        ${L.map(i => `<tr data-code="${esc(i.code)}" class="${i.shown ? '' : 'is-off'}${+vs.qty[i.code] > 0 ? ' has-qty' : ''}">
+          <td class="ck"><button class="eye ${i.shown ? 'on' : ''}" data-eye type="button" title="${i.shown ? 'Ẩn khỏi danh sách' : 'Hiện ở danh sách'}">${i.shown ? '👁' : '◌'}</button></td>
+          <td class="code">${esc(i.code)}${i.auto && !i.rec ? ' <span class="chip blue" title="Tự hiện vì xuất thường xuyên">thường xuyên</span>' : ''}</td><td class="wrap">${esc(i.nm)}</td><td>${esc(i.u)}</td>
+          <td class="num strong ${i.end !== null && i.end <= 0 ? 'c-red' : ''}">${i.end === null ? '<span class="muted">—</span>' : i.end.toLocaleString('vi-VN')}</td>
+          <td class="num">${i.f.n ? `${i.f.n} lượt · ${i.f.q.toLocaleString('vi-VN')}` : '<span class="muted">—</span>'}</td>
+          <td class="num">${by[i.code] ? (by[i.code].ord + by[i.code].ex).toLocaleString('vi-VN') : ''}</td>
+          <td class="num"><input class="input is-qty" type="number" min="0" step="any" value="${vs.qty[i.code] || ''}" placeholder="0"></td></tr>`).join('')}
         </tbody></table></div>` : `<div class="empty">${vs.iff === 'show' ? 'Chưa có mã nào đang hiện. Mở tab “Tất cả” và bấm ◌ để hiện mã hay cấp phát.' : 'Không có mã phù hợp.'}</div>`;
       $$('#isBody tr[data-code]', view).forEach(tr => {
-        const x = items.find(i => i.code === tr.dataset.code), qi = $('.is-qty', tr);
-        qi.addEventListener('input', () => { if (qi.value === '' || +qi.value <= 0) delete vs.qty[x.code]; else vs.qty[x.code] = qi.value; tr.classList.toggle('has-qty', +qi.value > 0); sync(); });
-        qi.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const nx = tr.nextElementSibling && $('.is-qty', tr.nextElementSibling); if (nx) nx.focus(); else $('#isGo', view).click(); } });
+        const it = items.find(i => i.code === tr.dataset.code), qi = $('.is-qty', tr);
+        qi.addEventListener('input', () => { if (qi.value === '' || +qi.value <= 0) delete vs.qty[it.code]; else vs.qty[it.code] = qi.value; tr.classList.toggle('has-qty', +qi.value > 0); sync(); });
+        qi.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const nx = tr.nextElementSibling && $('.is-qty', tr.nextElementSibling); if (nx) nx.focus(); else $('#spAdd', view).click(); } });
         $('[data-eye]', tr).onclick = () => {
-          const show = x.shown ? 'Ẩn' : 'Hiện', now = new Date().toLocaleString('vi-VN');
-          if (x.rec) enqueue('update', { sheet: NXH, changes: [{ row: x.rec.r, col: NH.show, value: show }, { row: x.rec.r, col: NH.upd, value: now }] });
-          else enqueue('append', { sheet: NXH, dataStart: 5, lastCol: 5, values: { [NH.kind]: cfg.kind, [NH.kho]: kho, [NH.code]: x.code, [NH.show]: show, [NH.upd]: now } });
-          toast(show === 'Hiện' ? `Đã hiện ${x.code} ở danh sách cấp phát` : `Đã ẩn ${x.code}`);
-          route(true);
+          const show = it.shown ? 'Ẩn' : 'Hiện', now = new Date().toLocaleString('vi-VN');
+          if (it.rec) enqueue('update', { sheet: NXH, changes: [{ row: it.rec.r, col: NH.show, value: show }, { row: it.rec.r, col: NH.upd, value: now }] });
+          else enqueue('append', { sheet: NXH, dataStart: 5, lastCol: 5, values: { [NH.kind]: cfg.kind, [NH.kho]: x.kho, [NH.code]: it.code, [NH.show]: show, [NH.upd]: now } });
+          toast(show === 'Hiện' ? `Đã hiện ${it.code}` : `Đã ẩn ${it.code}`); route(true);
         };
       });
     };
     draw(); sync();
-    $$('[data-iff]', view).forEach(b => b.onclick = () => { vs.iff = b.dataset.iff; renderIssue(view, name); });
+    $$('[data-iff]', view).forEach(b => b.onclick = () => { vs.iff = b.dataset.iff; renderSlip(view, name, no); });
     $('#isq', view).addEventListener('input', debounce(e => { vs.iq = e.target.value; draw(); }, 200));
-    if ($('#isKho', view)) $('#isKho', view).onchange = e => { vs.ikho = e.target.value; renderIssue(view, name); };
-    $('#isType', view).onchange = e => { vs.itype = e.target.value; renderIssue(view, name); };
-    $('#isDate', view).onchange = e => { vs.idate = e.target.value; };
-    $('#isNote', view).oninput = e => { vs.inote = e.target.value; };
-    $('#isAdd', view).onclick = () => { const pre = { [LG.date]: isoOf(new Date()), [LG.kho]: kho }; openRowDrawer(name, null, pre); };
-    $('#isGo', view).onclick = () => {
-      const lines = items.filter(x => +vs.qty[x.code] > 0).map(x => ({ x, q: Number(vs.qty[x.code]) }));
-      if (!lines.length) return;
-      const type = vs.itype, out = type !== 'Nhập' && type !== 'Thu hồi nhập kho';
-      const p = pick.get();
-      if (p && p.error) { toast(p.error, 'warn'); pick.focus(); return; }
-      if (type === 'Xuất' && !p) { toast('Nhập MSNV người nhận', 'warn'); pick.focus(); return; }
-      if (out) {
-        const over = lines.filter(l => l.x.end !== null && l.q > l.x.end);
-        if (over.length && !confirm(`Vượt tồn cuối:\n${over.map(l => `• ${l.x.code} ${l.x.nm}: xuất ${l.q}, tồn ${l.x.end}`).join('\n')}\n\nVẫn ghi?`)) return;
-      }
-      if (p) staffEnsure(p, kho, `Tự thêm khi cấp phát ${cfg.kind}`);
-      const date = $('#isDate', view).value || isoOf(new Date()), note = $('#isNote', view).value.trim();
-      const rows = lines.map(l => ({ [LG.date]: date, [LG.kho]: kho, [LG.type]: type, [LG.code]: l.x.code, [LG.qty]: l.q,
-        ...(p ? { [LG.dept]: p.dept || '', [LG.who]: p.name, [LG.msnv]: p.msnv } : {}), ...(note ? { [LG.note]: note } : {}) }));
+    $('#spAdd', view).onclick = () => {
+      const add = items.filter(i => +vs.qty[i.code] > 0).map(i => ({ i, q: Number(vs.qty[i.code]) }));
+      if (!add.length) return;
+      const extra = vs.smode === 'extra', note = extra ? ($('#spNote', view).value || '').trim() : '';
+      if (extra && !note) { toast('Nhập ghi chú phát sinh', 'warn'); $('#spNote', view).focus(); return; }
+      const over = add.filter(a => a.i.end !== null && a.q > a.i.end);
+      if (over.length && !confirm(`Vượt tồn cuối:\n${over.map(a => `• ${a.i.code} ${a.i.nm}: ${a.q} > tồn ${a.i.end}`).join('\n')}\n\nVẫn thêm?`)) return;
+      const rows = add.map(a => ({ [LG.date]: isoOf(x.date || new Date()), [LG.no]: no, [LG.kho]: x.kho, [LG.type]: 'Xuất', [LG.code]: a.i.code, [LG.qty]: a.q,
+        [LG.dept]: x.dept, [LG.who]: x.who, [LG.msnv]: x.msnv, [LG.note]: extra ? 'Phát sinh: ' + note : 'Order' }));
       enqueue('appendMany', { sheet: name, rows, dataStart: def.dataStart, lastCol: def.lastCol });
-      toast(`Đã ghi ${rows.length} dòng ${type.toLowerCase()}${p ? ' cho ' + p.name : ''}`);
-      vs.qty = {};
+      toast(`Đã thêm ${rows.length} mã vào phiếu ${no}${extra ? ' (phát sinh)' : ''}`);
+      vs.qty = {}; vs.snote = '';
       route(true);
+    };
+  }
+
+  /** Thống kê theo mã × bộ phận và đề xuất lượng đặt hàng */
+  function renderIssueStat(view, name) {
+    const sc = schemaOf(name), cfg = sc.issue, vs = viewState(name);
+    setCrumb(sc.title, 'Thống kê & đề xuất');
+    vs.sp = vs.sp || '30'; vs.cover = vs.cover || 30; vs.safe = vs.safe ?? 10;
+    const k = state.kho === 'ALL' ? null : state.kho, khos = k ? [k] : KHO_CODES;
+    const [a, b, label] = periodRange(vs.sp), s = sh(name);
+    const agg = {}, deptTot = {}; let first = null;
+    if (s) for (let r = 5; r <= s.v.length; r++) {
+      if (plain(val(name, r, LG.type)).trim() !== 'Xuất' || !khos.includes(plain(val(name, r, LG.kho)).trim())) continue;
+      const d = toDate(val(name, r, LG.date), true); if (!d || d > today0() || (a && (d < a || d > b))) continue;
+      const code = plain(val(name, r, LG.code)).trim(); if (!code) continue;
+      const q = num(val(name, r, LG.qty)) || 0, dept = plain(val(name, r, LG.dept)).trim() || 'Chưa ghi bộ phận';
+      const o = agg[code] || (agg[code] = { code, by: {}, tot: 0, n: 0 }); o.by[dept] = (o.by[dept] || 0) + q; o.tot += q; o.n++;
+      deptTot[dept] = (deptTot[dept] || 0) + q; if (!first || d < first) first = d;
+    }
+    const from = a || first || today0(), to = b && b < today0() ? b : today0();
+    const days = Math.max(1, Math.round((to - from) / 86400000) + 1);
+    const depts = Object.entries(deptTot).sort((x, y) => y[1] - x[1]).map(x => x[0]);
+    const showD = depts.slice(0, 8), restD = depts.slice(8);
+    const stock = {}; if (sh(cfg.stock)) stockData(cfg.stock, khos).forEach(x => { stock[x.code] = x.end; });
+    const cat = {}; codes(cfg.kind, true).forEach(o => { cat[String(o.v)] = o; });
+    const rows = Object.values(agg).map(o => {
+      const avg = o.tot / days, end = stock[o.code] ?? 0;
+      const need = Math.max(0, Math.ceil(avg * vs.cover * (1 + vs.safe / 100) - end));
+      return { ...o, nm: plain((cat[o.code] || {}).l || ''), u: plain((cat[o.code] || {}).u || ''), avg, end, need };
+    });
+    const q = (vs.stq || '').trim().toLowerCase();
+    const L = rows.filter(x => (!vs.onlyNeed || x.need > 0) && (!q || `${x.code} ${x.nm}`.toLowerCase().includes(q))).sort((x, y) => y.tot - x.tot);
+    const f1 = n => n.toLocaleString('vi-VN', { maximumFractionDigits: 1 });
+    view.innerHTML = `
+      <div class="card">
+        <div class="card-h"><div><div class="lv-head"><h3>${esc(String(val(name, 1, 1) || sc.title))}</h3>${ledgerTabs(name, 'stat')}</div>
+          <div class="sub" style="margin-top:3px">Số lượng <b>xuất</b> theo từng mã và <b>bộ phận sử dụng</b> (từ các phiếu / dòng trong sổ) · ${esc(label)}${a ? ` (${dmy(isoOf(from))} – ${dmy(isoOf(to))})` : ''} · ${days} ngày · ${k ? esc(k) : 'toàn cụm'}.
+          <b>Đề xuất đặt</b> = TB / ngày × số ngày cần đủ hàng × (1 + dự phòng) − tồn cuối.</div></div>
+          <div class="right"><button class="btn" id="stCsv2">⭳ Xuất Excel</button></div></div>
+        <div class="toolbar">
+          ${periodSelect('stPer', vs.sp, ['today'])}
+          <label class="muted" style="font-size:12.5px">Đủ hàng cho</label><input class="input" id="stCover" type="number" min="1" value="${vs.cover}" style="width:80px"><span class="muted" style="font-size:12.5px">ngày · dự phòng</span>
+          <input class="input" id="stSafe" type="number" min="0" value="${vs.safe}" style="width:70px"><span class="muted" style="font-size:12.5px">%</span>
+          <label class="chk" style="margin-left:8px"><input type="checkbox" id="stOnly" ${vs.onlyNeed ? 'checked' : ''}> Chỉ mã cần đặt</label>
+          <div class="right"><div class="search"><input class="input" id="stq2" placeholder="Tìm mã hoặc tên…" value="${esc(vs.stq || '')}"></div></div>
+        </div>
+        ${L.length ? `<div class="tbl-wrap"><table class="tbl stat"><thead><tr><th class="code">Mã</th><th>Tên</th><th>ĐVT</th>${showD.map(d => `<th class="num">${esc(d)}</th>`).join('')}${restD.length ? '<th class="num">Bộ phận khác</th>' : ''}<th class="num">Tổng xuất</th><th class="num">TB / ngày</th><th class="num">Tồn cuối</th><th class="num">Đề xuất đặt</th></tr></thead><tbody>
+          ${L.map(x => `<tr><td class="code">${esc(x.code)}</td><td class="wrap">${esc(x.nm)}</td><td>${esc(x.u)}</td>${showD.map(d => `<td class="num">${x.by[d] ? x.by[d].toLocaleString('vi-VN') : ''}</td>`).join('')}${restD.length ? `<td class="num">${f1(restD.reduce((s2, d) => s2 + (x.by[d] || 0), 0)) || ''}</td>` : ''}
+            <td class="num strong">${x.tot.toLocaleString('vi-VN')}</td><td class="num">${f1(x.avg)}</td><td class="num">${x.end.toLocaleString('vi-VN')}</td><td class="num">${x.need ? `<span class="chip red">${x.need.toLocaleString('vi-VN')}</span>` : '<span class="chip green">Đủ</span>'}</td></tr>`).join('')}
+          </tbody><tfoot><tr><td colspan="3"><b>Tổng theo bộ phận</b></td>${showD.map(d => `<td class="num"><b>${deptTot[d].toLocaleString('vi-VN')}</b></td>`).join('')}${restD.length ? `<td class="num"><b>${restD.reduce((s2, d) => s2 + deptTot[d], 0).toLocaleString('vi-VN')}</b></td>` : ''}<td class="num"><b>${rows.reduce((s2, x) => s2 + x.tot, 0).toLocaleString('vi-VN')}</b></td><td colspan="3"></td></tr></tfoot></table></div>`
+          : `<div class="empty">Chưa có dòng xuất nào trong ${esc(label.toLowerCase())}.</div>`}
+      </div>`;
+    bindLedgerTabs(view, name);
+    const re = () => renderIssueStat(view, name);
+    $('#stPer', view).onchange = e => { vs.sp = e.target.value; re(); };
+    $('#stCover', view).onchange = e => { vs.cover = Math.max(1, +e.target.value || 30); re(); };
+    $('#stSafe', view).onchange = e => { vs.safe = Math.max(0, +e.target.value || 0); re(); };
+    $('#stOnly', view).onchange = e => { vs.onlyNeed = e.target.checked; re(); };
+    $('#stq2', view).addEventListener('input', debounce(e => { vs.stq = e.target.value; re(); setTimeout(() => { const el = $('#stq2', view); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }); }, 300));
+    $('#stCsv2', view).onclick = () => {
+      const qq = v => `"${String(v).replace(/"/g, '""')}"`;
+      const head = ['Mã', 'Tên', 'ĐVT', ...depts, 'Tổng xuất', 'TB / ngày', 'Tồn cuối', 'Đề xuất đặt'];
+      const lines = [head.map(qq).join(',')].concat(L.map(x => [x.code, x.nm, x.u, ...depts.map(d => x.by[d] || ''), x.tot, Math.round(x.avg * 10) / 10, x.end, x.need].map(qq).join(',')));
+      download(`DeXuatDat_${cfg.kind}_${vs.sp}${k ? '_' + k : ''}_${isoOf(new Date())}.csv`, '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
     };
   }
 
@@ -3824,8 +4017,13 @@
   const DV = { id: 1, date: 2, kho: 3, type: 4, level: 5, title: 6, detail: 7, dept: 8, req: 9, handler: 10, approver: 11,
     stage: 12, apprAt: 13, start: 14, due: 15, doneAt: 16, vendor: 17, est: 18, cost: 19, explain: 20, docs: 21, dueState: 22, upd: 23,
     // V11: so sánh nhà cung cấp (X–AC), lý do chọn (AD), vòng duyệt 2 (AE–AG)
-    v1: 24, q1: 25, v2: 26, q2: 27, v3: 28, q3: 29, why: 30, appr2: 31, res2: 32, appr2At: 33 };
-  const DV_NCOL = 33;
+    v1: 24, q1: 25, v2: 26, q2: 27, v3: 28, q3: 29, why: 30, appr2: 31, res2: 32, appr2At: 33,
+    // V14: người tạo phiếu, chức vụ + email người duyệt, lịch sử gửi mail (AH–AM)
+    creator: 34, pos1: 35, mail1: 36, pos2: 37, mail2: 38, mailLog: 39 };
+  const DV_NCOL = 39;
+  const myName = () => (state.me && !state.me.master && state.me.name) || state.user || '';
+  const sameName = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g, ' ') === String(b || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const isAdminMe = () => !state.me || state.me.role === 'admin';
   const DV_WAIT2 = 'Chờ duyệt vòng 2';
   const dvWaiting = s => s === 'Chờ duyệt' || s === DV_WAIT2;
   const DV_FLOW = ['Đang báo giá', 'Chờ duyệt', 'Đã duyệt', 'Đang thực hiện', 'Chờ nghiệm thu', 'Hoàn thành'];
@@ -3848,7 +4046,8 @@
         start: d(DV.start), due: d(DV.due), doneAt: d(DV.doneAt), vendor: g(DV.vendor), est: num(val(DVS, r, DV.est) || 0), cost: num(val(DVS, r, DV.cost) || 0),
         explain: g(DV.explain), docs: g(DV.docs), upd: g(DV.upd),
         quotes: [[g(DV.v1), val(DVS, r, DV.q1)], [g(DV.v2), val(DVS, r, DV.q2)], [g(DV.v3), val(DVS, r, DV.q3)]].map(([n, q]) => ({ name: n.trim(), price: q === '' || q == null ? '' : num(q) || 0 })),
-        why: g(DV.why), appr2: g(DV.appr2).trim(), res2: g(DV.res2), appr2At: d(DV.appr2At) };
+        why: g(DV.why), appr2: g(DV.appr2).trim(), res2: g(DV.res2), appr2At: d(DV.appr2At),
+        creator: g(DV.creator).trim(), pos1: g(DV.pos1), mail1: g(DV.mail1).trim(), pos2: g(DV.pos2), mail2: g(DV.mail2).trim(), mailLog: g(DV.mailLog) };
       x.closed = stage === 'Hoàn thành' || DV_STOP.includes(stage);
       const t0 = today0();
       x.left = x.due ? Math.round((x.due - t0) / 86400000) : null;
@@ -4007,10 +4206,13 @@
     const iso = d => d ? isoOf(d) : '';
     const v = x ? { ...x, date: iso(x.date), start: iso(x.start), due: iso(x.due), doneAt: iso(x.doneAt), apprAt: iso(x.apprAt), appr2At: iso(x.appr2At), quotes: x.quotes.map(q => ({ ...q })) }
       : { date: isoOf(new Date()), kho: k, type: 'Dịch vụ', level: 'Bình thường', title: '', detail: '', dept: '', req: state.user || '', handler: '', approver: '', stage: 'Đang báo giá', apprAt: '', start: '', due: '', doneAt: '', vendor: '', est: '', cost: '', explain: '', docs: '',
-        quotes: [0, 1, 2].map(() => ({ name: '', price: '' })), why: '', appr2: '', res2: '', appr2At: '' };
+        quotes: [0, 1, 2].map(() => ({ name: '', price: '' })), why: '', appr2: '', res2: '', appr2At: '', creator: myName(), pos1: '', mail1: '', pos2: '', mail2: '', mailLog: '' };
     // Yêu cầu cũ (trước V11) chỉ có 1 nhà cung cấp → đưa vào dòng NCC 1 của bảng so sánh
     if (!v.quotes.some(q => q.name) && v.vendor) v.quotes[0] = { name: v.vendor, price: v.est || '' };
-    const edit = canEdit(), appr = canApprove();
+    // Chỉ người tạo phiếu (phiếu cũ: Người yêu cầu) hoặc Quản trị được sửa; người duyệt chỉ Duyệt / Từ chối
+    const owner = x ? (x.creator || x.req) : myName();
+    const isOwner = isNew || isAdminMe() || !owner || sameName(owner, myName());
+    const edit = canEdit() && isOwner, appr = canApprove();
     const ro = edit ? '' : 'disabled';
     const names = f => [...new Set(dvList().map(i => i[f]).filter(Boolean))];
     const approverNames = [...new Set([...(state.users || []).filter(u => u.approver && u.active).map(u => u.name), ...names('approver')])];
@@ -4055,14 +4257,23 @@
     const appr2Note = stage === DV_WAIT2 && !appr ? waitNote(v.appr2) : '';
     const approverLocked = !edit || [DV_WAIT2, 'Đã duyệt', 'Đang thực hiện', 'Chờ nghiệm thu', 'Hoàn thành'].includes(stage);
     const approver2Locked = !edit || ['Đã duyệt', 'Đang thực hiện', 'Chờ nghiệm thu', 'Hoàn thành'].includes(stage);
+    // Chức vụ + Email người duyệt, nút Gửi mail (gửi thông tin phiếu để người duyệt quyết định)
+    const mailSent = round => (v.mailLog || '').split('\n').filter(l => l.includes('vòng ' + round)).slice(-1)[0] || '';
+    const apprContact = round => `
+          <div class="field"><label for="dvPos${round}">Chức vụ</label><input class="input" id="dvPos${round}" value="${esc(v['pos' + round])}" list="dvPosL" placeholder="VD: Trưởng kho, Quản lý cụm" ${ro}></div>
+          <div class="field"><label for="dvMail${round}">Email người duyệt</label><div class="mail-row"><input class="input" id="dvMail${round}" type="email" value="${esc(v['mail' + round])}" placeholder="ten@ghn.vn" ${ro}>${x && edit ? `<button type="button" class="btn" data-mail="${round}" title="Gửi thông tin phiếu tới email người duyệt vòng ${round}">📧 Gửi</button>` : ''}</div>
+            ${mailSent(round) ? `<div class="muted" style="font-size:12px;margin-top:3px">Đã gửi ${esc(mailSent(round))}</div>` : ''}</div>`;
+    const ownerNote = x && !isOwner ? `<div class="note-line warn">🔒 Phiếu của <b>${esc(owner)}</b> – chỉ người tạo phiếu được sửa thông tin.${appr ? ' Bạn có quyền duyệt: chỉ bấm <b>Duyệt / Từ chối</b> ở mục ⑤.' : ''}</div>` : '';
     // So sánh nhà cung cấp: NCC đang chọn = ô "Nhà cung cấp" (Q); rẻ nhất được đánh dấu
     const prices = v.quotes.filter(q => q.name && q.price !== '' && q.price > 0).map(q => q.price);
     const cheapest = prices.length > 1 ? Math.min(...prices) : null;
     const btnHtml = list => list.map(b => `<button type="button" class="btn ${b[2]}" data-stage="${esc(b[1])}">${b[0]}</button>`).join('');
 
     const body = `
-      ${x ? `<div class="muted" style="margin-bottom:10px">${esc(x.id || 'Dòng ' + x.r)}${x.upd ? ' · cập nhật ' + esc(x.upd) : ''}</div>` : ''}
+      ${x ? `<div class="muted" style="margin-bottom:10px">${esc(x.id || 'Dòng ' + x.r)}${owner ? ' · người tạo: ' + esc(owner) : ''}${x.upd ? ' · cập nhật ' + esc(x.upd) : ''}</div>` : ''}
+      ${ownerNote}
       ${stepBar}
+      <datalist id="dvPosL">${[...new Set(dvList().flatMap(i => [i.pos1, i.pos2]).filter(Boolean))].map(o => `<option value="${esc(o)}">`).join('')}</datalist>
       <div class="sec-title">① Thông tin yêu cầu</div>
       <div class="form">
         <div class="field full"><label for="dvTitle">Nội dung yêu cầu <span class="req">*</span></label>${inp('dvTitle', v.title, 'placeholder="VD: Vệ sinh 6 máy lạnh văn phòng kho TK"')}</div>
@@ -4114,6 +4325,7 @@
         <div class="form" style="margin:0">
           <div class="field"><label for="dvAppr">Người duyệt vòng 1</label><input class="input" id="dvAppr" value="${esc(v.approver)}" list="dvAL" placeholder="Chọn người duyệt" ${approverLocked ? 'disabled' : ''}>${dl('dvAL', approverNames)}</div>
           <div class="field"><label>Kết quả vòng 1</label><div class="ro">${apprState}</div></div>
+          ${apprContact(1)}
         </div>
         ${apprNote}
         ${apprBtns.length ? `<div class="row2">${btnHtml(apprBtns)}</div>` : ''}
@@ -4123,6 +4335,7 @@
         <div class="form" style="margin:0">
           <div class="field"><label for="dvAppr2">Người duyệt vòng 2</label><input class="input" id="dvAppr2" value="${esc(v.appr2)}" list="dvAL" placeholder="VD: Trưởng cụm" ${approver2Locked ? 'disabled' : ''}></div>
           <div class="field"><label>Kết quả vòng 2</label><div class="ro">${appr2State}</div></div>
+          ${apprContact(2)}
         </div>
         ${appr2Note}
         ${appr2Btns.length ? `<div class="row2">${btnHtml(appr2Btns)}</div>` : ''}
@@ -4186,7 +4399,7 @@
       const token = /^R[12]_(OK|NO)$/.test(forceStage || '') ? forceStage : null;
       if (token) {
         if (!appr) { toast('Chỉ Người duyệt yêu cầu mới được Duyệt / Từ chối', 'err'); return false; }
-        if (!edit) return saveApprovalOnly(token);
+        return saveApprovalOnly(token);   // duyệt chỉ ghi các ô duyệt, không sửa thông tin phiếu
       }
       if (!edit) { toast('Tài khoản của bạn chỉ có quyền xem', 'warn'); return false; }
       const $v = id => $('#' + id).value.trim();
@@ -4197,8 +4410,11 @@
         [DV.apprAt]: v.apprAt || '', [DV.start]: $v('dvStart'), [DV.due]: $v('dvDue'), [DV.doneAt]: $v('dvDone'), [DV.vendor]: $v('dvVendor'),
         [DV.est]: $v('dvEst') === '' ? '' : Number($v('dvEst')), [DV.cost]: $v('dvCost') === '' ? '' : Number($v('dvCost')), [DV.explain]: $v('dvExplain'), [DV.docs]: $v('dvDocs'),
         [DV.v1]: quotes[0].name, [DV.q1]: quotes[0].price, [DV.v2]: quotes[1].name, [DV.q2]: quotes[1].price, [DV.v3]: quotes[2].name, [DV.q3]: quotes[2].price,
-        [DV.why]: $v('dvWhy'), [DV.appr2]: $v('dvAppr2'), [DV.res2]: v.res2 || '', [DV.appr2At]: v.appr2At || ''
+        [DV.why]: $v('dvWhy'), [DV.appr2]: $v('dvAppr2'), [DV.res2]: v.res2 || '', [DV.appr2At]: v.appr2At || '',
+        [DV.creator]: v.creator || owner || myName(), [DV.pos1]: $v('dvPos1'), [DV.mail1]: $v('dvMail1'), [DV.pos2]: $v('dvPos2'), [DV.mail2]: $v('dvMail2')
       };
+      const badMail = [['dvMail1', f[DV.mail1]], ['dvMail2', f[DV.mail2]]].filter(m => m[1] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m[1]));
+      if (badMail.length) return fail(badMail.map(m => [m[0], 'email đúng dạng (VD ten@ghn.vn)']));
       if (token) Object.assign(f, apprFields(token));
       const st = f[DV.stage];
       // Tự điền theo bước
@@ -4228,6 +4444,32 @@
       const labels = { 'Chờ duyệt': '📨 Đã gửi duyệt', 'Hủy': 'Đã hủy yêu cầu', ...APPR_MSG };
       return commit(f, forceStage ? (labels[forceStage] || `Đã chuyển sang “${forceStage}”`) : '');
     };
+    // Chọn người duyệt → tự điền chức vụ / email đã dùng lần trước
+    [1, 2].forEach(n => {
+      const nm = $(n === 1 ? '#dvAppr' : '#dvAppr2'); if (!nm) return;
+      nm.addEventListener('change', () => {
+        const prev = dvList().slice().reverse().find(i => sameName(n === 1 ? i.approver : i.appr2, nm.value) || sameName(n === 1 ? i.appr2 : i.approver, nm.value));
+        if (!prev) return;
+        const same = sameName(prev.approver, nm.value) ? 1 : 2;
+        if (!$('#dvPos' + n).value) $('#dvPos' + n).value = prev['pos' + same] || '';
+        if (!$('#dvMail' + n).value) $('#dvMail' + n).value = prev['mail' + same] || '';
+      });
+    });
+    // Gửi mail thông tin phiếu cho người duyệt
+    $$('#drawerBody [data-mail]').forEach(b => b.onclick = async () => {
+      const n = +b.dataset.mail, mail = $('#dvMail' + n).value.trim();
+      if (!mail) { toast('Nhập email người duyệt vòng ' + n, 'warn'); $('#dvMail' + n).focus(); return; }
+      if (mail !== v['mail' + n] || $('#dvPos' + n).value.trim() !== (v['pos' + n] || '')) { toast('Bấm 💾 Lưu phiếu trước, rồi mở lại để gửi mail', 'warn'); return; }
+      if (!state.apiUrl) { toast('Cần kết nối Google Sheet để gửi mail', 'warn'); return; }
+      if (state.queue.length) { toast('Đang đồng bộ phiếu lên Sheet – thử lại sau vài giây', 'warn'); return; }
+      if (!confirm(`Gửi thông tin phiếu ${x.id} tới ${mail} (người duyệt vòng ${n})?`)) return;
+      b.disabled = true; b.textContent = 'Đang gửi…';
+      try {
+        const link = location.origin + location.pathname + '#/dv/' + encodeURIComponent(x.id || '');
+        const j = await api('dvMail', { row: x.r, round: n, link });
+        toast(`Đã gửi mail tới ${j.sent}`); closeDrawer(); checkChanges(true);
+      } catch (e) { toast('Không gửi được: ' + e.message, 'err'); b.disabled = false; b.textContent = '📧 Gửi'; }
+    });
     // Bảng so sánh: tích chọn NCC → điền Nhà cung cấp thực hiện + Chi phí dự kiến
     $$('#drawerBody input[name=dvPick]').forEach(rb => rb.addEventListener('change', () => {
       const tr = rb.closest('tr'), n = $('.ncc-n', tr).value.trim(), pr = $('.ncc-p', tr).value;
@@ -4591,7 +4833,7 @@
         </dl>
         <h4>Nhập – Xuất – Tồn (GĐ2)</h4>
         <dl>
-          <dt>Ghi phiếu</dt><dd>Sổ Nhập – Xuất NVL / CCDC → “＋ Thêm dòng”: ngày, kho, loại giao dịch, mã, số lượng, bộ phận / kho đối ứng, MSNV (tên người nhận tự điền). Tên, ĐVT, đơn giá, thành tiền do Sheet tự lấy theo danh mục. Sổ có 2 tab ở đầu trang: <b>📤 Cấp phát</b> – chọn người nhận (MSNV), gõ số lượng ở các mã cần cấp rồi bấm <b>Ghi</b> (mỗi mã 1 dòng sổ); mã xuất thường xuyên (≥ 2 lượt / 30 ngày) tự hiện, mã khác bấm ◌ / 👁 để Hiện / Ẩn. <b>🕘 Lịch sử cấp phát</b> – bảng sổ đầy đủ với các bộ lọc. Lọc sổ theo thời gian: ô <b>Từ … đến …</b> hoặc <b>Chọn nhanh</b> (hôm nay, 7 ngày, tuần, tháng) – dùng cùng lúc với lọc theo cột.</dd>
+          <dt>Ghi phiếu</dt><dd>Sổ Nhập – Xuất NVL / CCDC → “＋ Thêm dòng”: ngày, kho, loại giao dịch, mã, số lượng, bộ phận / kho đối ứng, MSNV (tên người nhận tự điền). Tên, ĐVT, đơn giá, thành tiền do Sheet tự lấy theo danh mục. Sổ có 3 tab ở đầu trang: <b>📋 Phiếu cấp phát</b> – “＋ Tạo phiếu” cho 1 bộ phận và 1 ngày sử dụng (VD ngày 24 Sort order cho ngày 25), gõ số lượng các mã rồi “Thêm vào phiếu”; trong / cuối ca chọn <b>➕ Phát sinh</b> (kèm ghi chú) để ghi tiếp vào cùng phiếu; chưa xong bấm <b>⏸ Treo</b>, cuối ca <b>✓ Hoàn thành</b>. Mã xuất thường xuyên (≥ 2 lượt / 30 ngày) tự hiện, mã khác bấm ◌ / 👁 để Hiện / Ẩn. <b>🕘 Lịch sử cấp phát</b> – bảng sổ đầy đủ (có cột Số phiếu) với các bộ lọc. <b>📊 Thống kê &amp; đề xuất đặt</b> – số lượng xuất theo mã × bộ phận, TB / ngày và số lượng đề xuất đặt hàng. Lọc sổ theo thời gian: ô <b>Từ … đến …</b> hoặc <b>Chọn nhanh</b> (hôm nay, 7 ngày, tuần, tháng) – dùng cùng lúc với lọc theo cột.</dd>
           <dt>Loại giao dịch</dt><dd><b>Nhập</b> · <b>Xuất</b> (phải có người nhận) · <b>Điều chuyển đi</b> + <b>Điều chuyển đến</b> (ghi 2 dòng, mỗi kho 1 dòng) · <b>Xuất hủy / hao hụt</b> · riêng CCDC có <b>Thu hồi nhập kho</b>. Cột “Kiểm tra” báo dòng thiếu dữ liệu hoặc sai mã.</dd>
           <dt>Tồn kho</dt><dd><b>Tồn đầu</b> = tồn chốt 7:00 sáng; <b>Nhập trong tháng</b>; <b>Xuất hôm nay</b> và <b>Xuất trong tháng</b>; <b>Tồn cuối</b> = Tồn đầu + Nhập hôm nay − Xuất hôm nay. Tab “Cần đặt” liệt kê mã dưới mức Min. Tồn đầu kỳ (khi bắt đầu dùng hệ thống) nhập ở “⚙ Bảng gốc”. Mặc định sắp theo <b>tồn cuối nhiều nhất</b>; bấm tiêu đề cột (Mã, Tên, Tồn cuối…) để sắp xếp, bấm lần 2 để đảo chiều. <b>＋ Thêm NVL / CCDC mới</b>: chọn nhóm → mã tự gợi ý (cùng cửa sổ với nút “＋ Mã mới” khi nhập phiếu). <b>🗑</b> ở dòng tồn = 0 hoặc “🗑 Xóa mã không dùng”: mã chuyển sang Ngừng dùng, ẩn khỏi tồn kho (lịch sử giữ nguyên, dùng lại được).</dd>
           <dt>Kiểm kê</dt><dd>Ghi số đếm thực tế theo kỳ (tuần / tháng / quý / trước – sau event) để đối chiếu với tồn cuối.</dd>

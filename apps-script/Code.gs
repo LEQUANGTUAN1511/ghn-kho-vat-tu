@@ -44,10 +44,10 @@ function doPost(e) {
 }
 
 /* Thao tác ghi (người xem bị chặn) và thao tác chỉ dành cho Quản trị */
-var WRITE_ACTIONS = ['update', 'append', 'appendMany', 'clearRow', 'addColumn', 'upload', 'deleteImage', 'setList', 'backup'];
+var WRITE_ACTIONS = ['update', 'append', 'appendMany', 'clearRow', 'addColumn', 'upload', 'deleteImage', 'setList', 'backup', 'dvMail'];
 var ADMIN_ACTIONS = ['users', 'saveUser', 'deleteUser'];
 
-var SERVER_VERSION = 'V13';   // web dùng để kiểm tra đã "Triển khai phiên bản mới" chưa
+var SERVER_VERSION = 'V14';   // web dùng để kiểm tra đã "Triển khai phiên bản mới" chưa
 
 function handle_(action, p) {
   try {
@@ -78,6 +78,7 @@ function handle_(action, p) {
       case 'append': res = withLock_(function () { return append_(p); }, p.sheet); break;
       case 'appendMany': res = withLock_(function () { return appendMany_(p); }, p.sheet); break;
       case 'clearRow': res = withLock_(function () { return clearRow_(p); }, p.sheet); break;
+      case 'dvMail': res = withLock_(function () { return dvMail_(p); }, 'DV_MUA_NGOAI'); break;
       case 'addColumn': res = withLock_(function () { return addColumn_(p); }, p.sheet); break;
       case 'upload': res = withLock_(function () { return upload_(p); }, CFG.IMG_SHEET); break;
       case 'deleteImage': res = withLock_(function () { return deleteImage_(p); }, CFG.IMG_SHEET); break;
@@ -445,7 +446,9 @@ var LOAN_STATUS = '=IF(AND(D{r}="",G{r}=""),"",IF(J{r}="",IF(AND(A{r}<>"",A{r}<T
 
 // DV_MUA_NGOAI · V11: so sánh 2–3 nhà cung cấp + vòng duyệt 2 (cột X → AG)
 var DV_EXTRA_HEAD = ['NCC 1', 'Báo giá NCC 1 (VNĐ)', 'NCC 2', 'Báo giá NCC 2 (VNĐ)', 'NCC 3', 'Báo giá NCC 3 (VNĐ)', 'Lý do chọn NCC',
-  'Người duyệt vòng 2', 'Kết quả vòng 2', 'Ngày duyệt vòng 2'];
+  'Người duyệt vòng 2', 'Kết quả vòng 2', 'Ngày duyệt vòng 2',
+  // V14: người tạo phiếu (chỉ người này được sửa), chức vụ + email người duyệt, lịch sử gửi mail (cột AH → AM)
+  'Người tạo phiếu', 'Chức vụ người duyệt vòng 1', 'Email người duyệt vòng 1', 'Chức vụ người duyệt vòng 2', 'Email người duyệt vòng 2', 'Lịch sử gửi mail'];
 
 var AUTO_SHEETS = {
   QL_TASK: {
@@ -621,6 +624,17 @@ var AUTO_SHEETS = {
     headers: ['Loại (NVL / CCDC)', 'Kho', 'Mã', 'Hiển thị', 'Cập nhật lần cuối'],
     lists: { A: ['NVL', 'CCDC'], B: KHO_LIST, D: ['Hiện', 'Ẩn'] },
     widths: { C: 130, E: 160 }
+  },
+
+  // Sổ nhập – xuất · PHIẾU CẤP PHÁT (order theo ngày): đầu phiếu ở đây, từng dòng NVL / CCDC nằm trong sổ (cột B = Số phiếu)
+  PHIEU_NX: {
+    after: 'NX_HIEN_THI', rows: 3000,
+    title: 'PHIẾU CẤP PHÁT (ORDER THEO NGÀY)',
+    sub: 'Mỗi phiếu 1 dòng: bộ phận order cho 1 ngày sử dụng. Các mã + số lượng ghi ở Sổ nhập – xuất (cột Số phiếu); phát sinh trong ngày ghi tiếp vào cùng phiếu. Trạng thái: Đang mở → Treo → Hoàn thành.',
+    headers: ['Số phiếu', 'Loại (NVL / CCDC)', 'Ngày sử dụng', 'Kho', 'Bộ phận', 'MSNV người order', 'Người order', 'Trạng thái', 'Ghi chú', 'Ngày tạo', 'Hoàn thành lúc', 'Người cập nhật'],
+    lists: { B: ['NVL', 'CCDC'], D: KHO_LIST, E: BO_PHAN_DEFAULT, H: ['Đang mở', 'Treo', 'Hoàn thành'] },
+    dates: ['C'], texts: ['A', 'F'],
+    widths: { A: 160, E: 140, G: 170, I: 260, J: 150, K: 150, L: 150 }
   }
 };
 
@@ -928,6 +942,7 @@ function restoreFormula_(sh, cell) {
 function update_(p) {
   var sh = sheet_(p.sheet), changes = p.changes || [], done = 0, skipped = [];
   checkApproval_(sh, changes, p._me);
+  checkDvOwner_(sh, changes, p._me);
   changes.forEach(function (ch) {
     var cell = sh.getRange(Number(ch.row), Number(ch.col));
     if (!canWrite_(sh, cell)) { skipped.push(cell.getA1Notation()); return; }
@@ -986,6 +1001,7 @@ function append_(p) {
 /** Xóa dòng = xóa nội dung các ô nhập (giữ công thức) */
 function clearRow_(p) {
   var sh = sheet_(p.sheet), row = Number(p.row), lastCol = Number(p.lastCol) || sh.getLastColumn();
+  checkDvOwner_(sh, [{ row: row, col: 1, value: '' }], p._me);
   var rng = sh.getRange(row, 1, 1, lastCol), forms = rng.getFormulas()[0], vals = rng.getDisplayValues()[0];
   for (var c = 0; c < lastCol; c++) if (!forms[c]) sh.getRange(row, c + 1).clearContent();
   log_(p, 'Xóa dòng', sh.getName(), 'Dòng ' + row, vals.join(' | '), '');
@@ -1462,6 +1478,83 @@ function setupV13() {
   var sh = ss.getSheetByName('NX_HIEN_THI');
   if (!sh) { createAutoSheet_('NX_HIEN_THI'); out.push('NX_HIEN_THI: đã tạo'); }
   else { reapplyAuto_(sh, 'NX_HIEN_THI'); out.push('NX_HIEN_THI: đã có'); }
+  try { cache_().remove('DEPS'); } catch (e) {}
+  bumpRev_('*');
+  Logger.log(out.join('\n'));
+  return out.join('\n');
+}
+
+/* ---------- V14: Dịch vụ mua ngoài – chỉ người tạo phiếu được sửa · gửi mail cho người duyệt ---------- */
+var DV_COL = { req: 9, approver: 11, creator: 34, mail1: 36, mail2: 38, mailLog: 39 };
+function normName_(s) { return String(s || '').trim().toLowerCase().replace(/\s+/g, ' '); }
+/** Chỉ người tạo phiếu (cột AH, phiếu cũ: Người yêu cầu) hoặc Quản trị được sửa / xóa phiếu.
+ *  Người khác chỉ được thao tác duyệt (đúng các ô duyệt). */
+function checkDvOwner_(sh, changes, me) {
+  if (sh.getName() !== 'DV_MUA_NGOAI' || !me || me.role === 'admin') return;
+  var rows = {};
+  changes.forEach(function (c) { if (Number(c.row) >= 5) rows[Number(c.row)] = 1; });
+  Object.keys(rows).forEach(function (r) {
+    var owner = String(sh.getRange(Number(r), DV_COL.creator).getValue() || sh.getRange(Number(r), DV_COL.req).getValue() || '').trim();
+    if (!owner || normName_(owner) === normName_(me.name)) return;
+    var mine = changes.filter(function (c) { return Number(c.row) === Number(r); });
+    var allow = APPROVAL_COLS.DV_MUA_NGOAI;
+    var isAppr = me.approver && mine.every(function (c) { return allow.indexOf(Number(c.col)) >= 0; }) &&
+      mine.some(function (c) { return isApprovalChange_('DV_MUA_NGOAI', c, null); });
+    if (!isAppr) throw new Error('PERM: Chỉ người tạo phiếu (' + owner + ') mới được sửa phiếu này. Người duyệt chỉ được Duyệt / Từ chối.');
+  });
+}
+
+/** Gửi mail thông tin phiếu cho người duyệt (vòng 1 hoặc 2) để xem và quyết định */
+function dvMail_(p) {
+  var sh = sheet_('DV_MUA_NGOAI'), r = Number(p.row), round = Number(p.round) === 2 ? 2 : 1;
+  if (r < 5) throw new Error('Dòng không hợp lệ');
+  checkDvOwner_(sh, [{ row: r, col: 1, value: '' }], p._me);
+  var v = sh.getRange(r, 1, 1, 39).getDisplayValues()[0];
+  var to = String(v[(round === 1 ? DV_COL.mail1 : DV_COL.mail2) - 1] || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new Error('Email người duyệt vòng ' + round + ' chưa đúng – nhập email rồi bấm Lưu trước khi gửi');
+  var who = round === 1 ? v[10] : v[30], pos = round === 1 ? v[34] : v[36];
+  var link = /^https:\/\//.test(String(p.link || '')) ? String(p.link) : '';
+  var esc = function (s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+  var row = function (k, val) { return val ? '<tr><td style="padding:4px 12px 4px 0;color:#5d706e;white-space:nowrap">' + k + '</td><td style="padding:4px 0">' + esc(val) + '</td></tr>' : ''; };
+  var quotes = [[v[23], v[24]], [v[25], v[26]], [v[27], v[28]]].filter(function (q) { return q[0]; })
+    .map(function (q) { return esc(q[0]) + (q[1] ? ': ' + esc(q[1]) + ' đ' : ''); }).join('<br>');
+  var html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#10302d">'
+    + '<p>Kính gửi ' + esc(pos ? pos + ' ' : '') + esc(who || 'Anh/Chị') + ',</p>'
+    + '<p>Phiếu <b>' + esc(v[0]) + '</b> đang chờ Anh/Chị <b>duyệt vòng ' + round + '</b>:</p>'
+    + '<table style="border-collapse:collapse">'
+    + row('Nội dung', v[5]) + row('Chi tiết', v[6]) + row('Kho', v[2]) + row('Loại', v[3]) + row('Mức độ', v[4])
+    + row('Bộ phận yêu cầu', v[7]) + row('Người yêu cầu', v[8]) + row('Người thực hiện', v[9])
+    + row('Hoàn thành dự kiến', v[14]) + row('Nhà cung cấp chọn', v[16]) + row('Chi phí dự kiến', v[17] ? v[17] + ' đ' : '')
+    + row('Lý do chọn NCC', v[29]) + (round === 2 ? row('Vòng 1', (v[10] || '') + ' – đã duyệt ' + (v[12] || '')) : '')
+    + '</table>' + (quotes ? '<p><b>So sánh báo giá:</b><br>' + quotes + '</p>' : '')
+    + (link ? '<p><a href="' + esc(link) + '" style="display:inline-block;background:#17a99a;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Mở phiếu để Duyệt / Từ chối</a></p>' : '')
+    + '<p style="color:#5d706e;font-size:12px">Gửi từ web Kho Vật Tư Cụm M12 bởi ' + esc(p.user || '') + '.</p></div>';
+  MailApp.sendEmail({ to: to, subject: '[Duyệt vòng ' + round + '] ' + v[0] + ' – ' + v[5], htmlBody: html, name: 'Kho Vật Tư Cụm M12' });
+  var stamp = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM HH:mm') + ' → vòng ' + round + ': ' + to;
+  var logC = sh.getRange(r, DV_COL.mailLog), old = String(logC.getValue() || '');
+  logC.setValue(old ? old + '\n' + stamp : stamp);
+  log_(p, 'Gửi mail duyệt', 'DV_MUA_NGOAI', 'Dòng ' + r, '', stamp);
+  bumpRev_('DV_MUA_NGOAI');
+  return { ok: true, sent: to, quota: MailApp.getRemainingDailyQuota() };
+}
+
+/**
+ * CHẠY 1 LẦN cho bản V14 (chọn setupV14 → ▶ Chạy → Google hỏi quyền "Gửi email thay bạn" → Cho phép,
+ * rồi Triển khai phiên bản mới). Chạy lại vẫn an toàn.
+ *  1. DV_MUA_NGOAI: thêm cột AH → AM (người tạo phiếu, chức vụ + email người duyệt, lịch sử gửi mail)
+ *  2. Tạo tab PHIEU_NX (phiếu cấp phát order theo ngày)
+ */
+function setupV14() {
+  var ss = ss_(), out = [];
+  if (!ss.getSheetByName('NX_HIEN_THI')) out.push(setupV13());
+  var dv = ss.getSheetByName('DV_MUA_NGOAI');
+  if (dv) {
+    addCols_(dv, DV_EXTRA_HEAD.map(function (h, i) { return { L: colLetter_(24 + i), h: h }; }), 4 + (AUTO_SHEETS.DV_MUA_NGOAI.rows || 1000), out);
+    reapplyAuto_(dv, 'DV_MUA_NGOAI');
+  }
+  var sh = ss.getSheetByName('PHIEU_NX');
+  if (!sh) { createAutoSheet_('PHIEU_NX'); out.push('PHIEU_NX: đã tạo'); } else { reapplyAuto_(sh, 'PHIEU_NX'); out.push('PHIEU_NX: đã có'); }
+  out.push('Quyền gửi mail còn ' + MailApp.getRemainingDailyQuota() + ' mail hôm nay');
   try { cache_().remove('DEPS'); } catch (e) {}
   bumpRev_('*');
   Logger.log(out.join('\n'));

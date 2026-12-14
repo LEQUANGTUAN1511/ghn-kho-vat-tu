@@ -61,14 +61,14 @@ window.SCHEMA = {
 
   // Nhập – Xuất – Tồn (GĐ2). Sổ: bỏ Số phiếu (cột B ẩn trên web), đơn giá tự lấy theo danh mục
   SO_NHAP_XUAT: { title: 'Sổ Nhập – Xuất NVL', icon: 'swap', group: 'nx', type: 'table', headerRow: 4, dataStart: 5, khoCol: 'C', lookup: { E: 'NVL' }, addRow: true, addCol: true, newestFirst: true,
-    hideCols: ['B'], dateFilter: 'A', issue: { kind: 'NVL', stock: 'TON_KHO' }, people: { msnv: 'K', name: 'J' }, totals: true },
+    dateFilter: 'A', issue: { kind: 'NVL', stock: 'TON_KHO' }, people: { msnv: 'K', name: 'J' }, totals: true },
   // stock: trang Tồn kho (tồn đầu 7h, nhập tháng, xuất hôm nay / tháng). raw = bảng gốc của Sheet
   TON_KHO: { title: 'Tồn kho NVL', icon: 'layers', group: 'nx', type: 'stock', headerRow: 4, dataStart: 5, groupRow: 3, totals: true,
     khoGroups: { HCM20: [['D', 'I'], ['W', 'W']], ST: [['J', 'O'], ['X', 'X']], TK: [['P', 'U'], ['Y', 'Y']] },
     stock: { ledger: 'SO_NHAP_XUAT', dm: 'DM_NVL', kind: 'NVL', kho: { HCM20: { end: 7, min: 8, st: 9 }, ST: { end: 13, min: 14, st: 15 }, TK: { end: 19, min: 20, st: 21 } },
       inT: ['Nhập', 'Điều chuyển đến'], outT: ['Xuất', 'Điều chuyển đi', 'Xuất hủy / hao hụt'] } },
   SO_NX_CCDC: { title: 'Sổ Nhập – Xuất CCDC', icon: 'swap', group: 'nx', type: 'table', headerRow: 4, dataStart: 5, khoCol: 'C', lookup: { E: 'CCDC' }, addRow: true, addCol: true, newestFirst: true,
-    hideCols: ['B'], dateFilter: 'A', issue: { kind: 'CCDC', stock: 'TON_KHO_CCDC' }, people: { msnv: 'K', name: 'J' }, totals: true, always: true, after: 'TON_KHO' },
+    dateFilter: 'A', issue: { kind: 'CCDC', stock: 'TON_KHO_CCDC' }, people: { msnv: 'K', name: 'J' }, totals: true, always: true, after: 'TON_KHO' },
   TON_KHO_CCDC: { title: 'Tồn kho CCDC', icon: 'layers', group: 'nx', type: 'stock', headerRow: 4, dataStart: 5, groupRow: 3, totals: true, always: true, after: 'SO_NX_CCDC',
     khoGroups: { HCM20: [['D', 'G'], ['Q', 'Q']], ST: [['H', 'K'], ['R', 'R']], TK: [['L', 'O'], ['S', 'S']] },
     stock: { ledger: 'SO_NX_CCDC', dm: 'DM_CCDC', kind: 'CCDC', kho: { HCM20: { end: 7 }, ST: { end: 11 }, TK: { end: 15 } }, inUse: 21,
@@ -76,6 +76,8 @@ window.SCHEMA = {
   KIEM_KE: { title: 'Kiểm kê định kỳ', icon: 'check', group: 'nx', type: 'table', headerRow: 4, dataStart: 5, khoCol: 'C', lookup: { D: 'NVL' }, addRow: true, addCol: true, newestFirst: true },
   // Mã hiện / ẩn ở trang Cấp phát của 2 sổ nhập – xuất (web tự ghi)
   NX_HIEN_THI: { title: 'Cấp phát – mã hiện / ẩn', icon: 'list', group: 'hidden', type: 'table', headerRow: 4, dataStart: 5, khoCol: 'B', addRow: true, always: true, after: 'KIEM_KE' },
+  // Phiếu cấp phát (order theo ngày) – đầu phiếu; các dòng mã nằm trong sổ nhập – xuất (cột Số phiếu)
+  PHIEU_NX: { title: 'Phiếu cấp phát', icon: 'list', group: 'hidden', type: 'table', headerRow: 4, dataStart: 5, khoCol: 'D', addRow: true, always: true, after: 'NX_HIEN_THI' },
 
   // CCDC – Tuổi thọ (GĐ3)
   // Sổ tài sản + Nhật ký hư hỏng + Báo cáo hư hỏng gộp thành 1 mục menu (tabs: các trang con hiện thành thanh tab phía trên)
@@ -146,7 +148,8 @@ window.AUTO_LOCAL = {
     title: 'DỊCH VỤ MUA NGOÀI – CỤM M12',
     sub: 'Mua CCDC ngoài hệ thống kho hoặc dịch vụ nhà cung cấp. Tab sẽ được tạo trên Google Sheet khi có yêu cầu đầu tiên (hoặc chạy setupV5).',
     headers: ['Mã yêu cầu', 'Ngày yêu cầu', 'Kho', 'Loại yêu cầu', 'Mức độ', 'Nội dung yêu cầu', 'Chi tiết / số lượng', 'Bộ phận yêu cầu', 'Người yêu cầu', 'Người thực hiện', 'Người duyệt yêu cầu', 'Tiến độ', 'Ngày duyệt', 'Bắt đầu dự kiến', 'Hoàn thành dự kiến', 'Hoàn thành thực tế', 'Nhà cung cấp', 'Chi phí dự kiến (VNĐ)', 'Chi phí thực tế (VNĐ)', 'Giải trình', 'Chứng từ / số phiếu', 'Tình trạng hạn', 'Cập nhật lần cuối',
-      'NCC 1', 'Báo giá NCC 1 (VNĐ)', 'NCC 2', 'Báo giá NCC 2 (VNĐ)', 'NCC 3', 'Báo giá NCC 3 (VNĐ)', 'Lý do chọn NCC', 'Người duyệt vòng 2', 'Kết quả vòng 2', 'Ngày duyệt vòng 2'],
+      'NCC 1', 'Báo giá NCC 1 (VNĐ)', 'NCC 2', 'Báo giá NCC 2 (VNĐ)', 'NCC 3', 'Báo giá NCC 3 (VNĐ)', 'Lý do chọn NCC', 'Người duyệt vòng 2', 'Kết quả vòng 2', 'Ngày duyệt vòng 2',
+      'Người tạo phiếu', 'Chức vụ người duyệt vòng 1', 'Email người duyệt vòng 1', 'Chức vụ người duyệt vòng 2', 'Email người duyệt vòng 2', 'Lịch sử gửi mail'],
     f: 'V',
     dv: { C: ['Chung', 'HCM20', 'ST', 'TK'], D: ['Dịch vụ', 'CCDC ngoài hệ thống', 'Sửa chữa', 'Khác'], E: ['Khẩn cấp', 'Cao', 'Bình thường'], L: ['Đang báo giá', 'Chờ duyệt', 'Chờ duyệt vòng 2', 'Đã duyệt', 'Đang thực hiện', 'Chờ nghiệm thu', 'Hoàn thành', 'Từ chối', 'Hủy'], AF: ['Đã duyệt', 'Từ chối'] }
   },
@@ -211,5 +214,11 @@ window.AUTO_LOCAL = {
     sub: 'Web tự ghi khi bấm Hiện / Ẩn ở trang Cấp phát. Tab được tạo trên Sheet khi chạy setupV13 (hoặc bấm Hiện / Ẩn lần đầu).',
     headers: ['Loại (NVL / CCDC)', 'Kho', 'Mã', 'Hiển thị', 'Cập nhật lần cuối'],
     dv: { A: ['NVL', 'CCDC'], B: ['HCM20', 'ST', 'TK'], D: ['Hiện', 'Ẩn'] }
+  },
+  PHIEU_NX: {
+    title: 'PHIẾU CẤP PHÁT (ORDER THEO NGÀY)',
+    sub: 'Mỗi phiếu 1 dòng. Tab được tạo trên Sheet khi chạy setupV14 (hoặc tạo phiếu đầu tiên).',
+    headers: ['Số phiếu', 'Loại (NVL / CCDC)', 'Ngày sử dụng', 'Kho', 'Bộ phận', 'MSNV người order', 'Người order', 'Trạng thái', 'Ghi chú', 'Ngày tạo', 'Hoàn thành lúc', 'Người cập nhật'],
+    dv: { B: ['NVL', 'CCDC'], D: ['HCM20', 'ST', 'TK'], E: BO_PHAN, H: ['Đang mở', 'Treo', 'Hoàn thành'] }
   }
 };

@@ -116,6 +116,23 @@ git add . && git commit -m "Cập nhật" && git push
 
 ---
 
+## Bản cập nhật V14 (15/12/2026)
+
+**Cách cập nhật (làm 1 lần):**
+1. Dán lại `Code.gs` → 💾 Lưu.
+2. Chọn hàm **`setupV14`** → ▶ Chạy → Google hỏi quyền mới **“Gửi email thay bạn”** → *Cho phép* (cần cho nút 📧 Gửi). Hàm thêm cột AH → AM vào `DV_MUA_NGOAI` và tạo tab `PHIEU_NX`.
+3. **Triển khai → Quản lý tùy chọn triển khai → ✏️ → Phiên bản mới**.
+4. Tải lên GitHub: `assets/js/app.js`, `assets/js/config.js`, `assets/css/style.css`, `apps-script/Code.gs`, `README.md`.
+5. Kiểm tra: trang *Phân quyền truy cập* → 🔎 *Kiểm tra phiên bản* phải báo **V14**.
+
+| Mục | Thay đổi |
+|---|---|
+| **Dịch vụ mua ngoài – quyền** | Chỉ **người tạo phiếu** (và Quản trị) được sửa phiếu sau khi tạo; người khác mở phiếu chỉ xem. **Người duyệt chỉ Duyệt / Từ chối**, không sửa thông tin phiếu (Apps Script cũng chặn). Phiếu cũ (chưa có “Người tạo phiếu”) tính theo *Người yêu cầu*. |
+| **Dịch vụ mua ngoài – người duyệt** | Mỗi vòng duyệt có thêm **Chức vụ** và **Email**; chọn lại người duyệt cũ thì tự điền. Nút **📧 Gửi** gửi mail thông tin phiếu (nội dung, chi phí, so sánh NCC) kèm nút *Mở phiếu để Duyệt / Từ chối* tới email người duyệt; lịch sử gửi lưu ở cột *Lịch sử gửi mail*. |
+| **Sổ Nhập – Xuất NVL / CCDC – Phiếu cấp phát** | Tab **📋 Phiếu cấp phát**: phiếu **order theo ngày sử dụng** cho từng bộ phận (VD ngày 24 Sort order cho ngày 25). 1 phiếu nhiều mã. Trong / cuối ca chọn **➕ Phát sinh** (bắt buộc ghi chú) để ghi thêm vào cùng phiếu. Chưa xong **⏸ Treo**, cuối ca **✓ Hoàn thành** (mở lại được). Có nhắc phiếu ngày trước chưa hoàn thành, nút In phiếu. |
+| **Lịch sử cấp phát** | Bảng sổ + bộ lọc như cũ, nay hiện cột **Số phiếu**; dòng ghi chú “Order” / “Phát sinh: …”. |
+| **📊 Thống kê & đề xuất đặt** | Số lượng xuất theo **từng mã × bộ phận sử dụng** trong kỳ chọn, TB / ngày, tồn cuối, **Đề xuất đặt** = TB / ngày × số ngày cần đủ hàng × (1 + dự phòng %) − tồn cuối. Xuất Excel. |
+
 ## Bản cập nhật V13 (10/12/2026)
 
 **Cách cập nhật (làm 1 lần):**
