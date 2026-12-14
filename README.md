@@ -116,6 +116,20 @@ git add . && git commit -m "Cập nhật" && git push
 
 ---
 
+## Bản cập nhật V15 (15/12/2026)
+
+**Cách cập nhật (làm 1 lần):**
+1. Dán lại `Code.gs` → 💾 Lưu.
+2. Chọn hàm **`setupV15`** → ▶ Chạy (thêm cột AN *Email người tạo phiếu*; nếu Google hỏi quyền → Cho phép). Nhật ký thực thi in ra địa chỉ Web App mà nút trong mail sẽ dùng.
+3. **Triển khai → Quản lý tùy chọn triển khai → ✏️ → Phiên bản mới** (bắt buộc – nút Duyệt / Từ chối trong mail chạy trên bản triển khai này).
+4. Tải lên GitHub: `assets/js/app.js`, `assets/js/config.js`, `apps-script/Code.gs`, `README.md`.
+5. Kiểm tra: *Phân quyền truy cập* → 🔎 *Kiểm tra phiên bản* phải báo **V15**.
+
+| Mục | Thay đổi |
+|---|---|
+| **Gửi duyệt qua mail** | Nút **📧 Gửi** mở cửa sổ **soạn mail** (sửa được tiêu đề, lời nhắn). Mail gửi người duyệt kèm tóm tắt phiếu và 2 nút **✓ Duyệt / ✕ Từ chối**: người duyệt bấm → trang xác nhận (từ chối bắt buộc ghi lý do) → kết quả **tự ghi vào phiếu** (vòng 1 → Chờ duyệt vòng 2 / Đã duyệt; vòng 2 → Đã duyệt) và **mail báo kết quả về Email người tạo phiếu**, kèm bước tiếp theo. Gửi vòng 1 khi phiếu đang báo giá thì phiếu tự chuyển *Chờ duyệt*. Mỗi lần gửi tạo link mới, link cũ hết hiệu lực; link dùng 1 lần. |
+| **Sửa lỗi mất nội dung đang nhập** | Trước đây bấm ra ngoài khung hoặc phím Esc là đóng ngay ngăn nhập → mất phiếu đang điền. Nay: có nội dung chưa lưu thì bấm ngoài / Esc không đóng, nút *Đóng* hỏi lại. Phiếu dịch vụ mới, task mới, dòng mới **tự lưu nháp** trên máy (lỡ tải lại trang / tắt trình duyệt vẫn khôi phục), nháp tự xóa khi lưu thành công. |
+
 ## Bản cập nhật V14 (15/12/2026)
 
 **Cách cập nhật (làm 1 lần):**

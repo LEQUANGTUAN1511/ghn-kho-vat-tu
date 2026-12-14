@@ -34,6 +34,8 @@ var PARAM_OVERRIDE = {
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
+  // Nút Duyệt / Từ chối trong mail: trang xác nhận (không cần mã truy cập – kiểm tra bằng mã bí mật trong link)
+  if (p.action === 'dvDecide') { try { return withLock_(function () { return dvDecidePage_(p); }, 'DV_MUA_NGOAI'); } catch (err) { return HtmlService.createHtmlOutput('<p style="font-family:Arial">Lỗi: ' + String(err && err.message || err) + '</p>'); } }
   return handle_(p.action || 'all', p);
 }
 
@@ -47,7 +49,7 @@ function doPost(e) {
 var WRITE_ACTIONS = ['update', 'append', 'appendMany', 'clearRow', 'addColumn', 'upload', 'deleteImage', 'setList', 'backup', 'dvMail'];
 var ADMIN_ACTIONS = ['users', 'saveUser', 'deleteUser'];
 
-var SERVER_VERSION = 'V14';   // web dùng để kiểm tra đã "Triển khai phiên bản mới" chưa
+var SERVER_VERSION = 'V15';   // web dùng để kiểm tra đã "Triển khai phiên bản mới" chưa
 
 function handle_(action, p) {
   try {
@@ -448,7 +450,9 @@ var LOAN_STATUS = '=IF(AND(D{r}="",G{r}=""),"",IF(J{r}="",IF(AND(A{r}<>"",A{r}<T
 var DV_EXTRA_HEAD = ['NCC 1', 'Báo giá NCC 1 (VNĐ)', 'NCC 2', 'Báo giá NCC 2 (VNĐ)', 'NCC 3', 'Báo giá NCC 3 (VNĐ)', 'Lý do chọn NCC',
   'Người duyệt vòng 2', 'Kết quả vòng 2', 'Ngày duyệt vòng 2',
   // V14: người tạo phiếu (chỉ người này được sửa), chức vụ + email người duyệt, lịch sử gửi mail (cột AH → AM)
-  'Người tạo phiếu', 'Chức vụ người duyệt vòng 1', 'Email người duyệt vòng 1', 'Chức vụ người duyệt vòng 2', 'Email người duyệt vòng 2', 'Lịch sử gửi mail'];
+  'Người tạo phiếu', 'Chức vụ người duyệt vòng 1', 'Email người duyệt vòng 1', 'Chức vụ người duyệt vòng 2', 'Email người duyệt vòng 2', 'Lịch sử gửi mail',
+  // V15: email người tạo phiếu – nhận mail báo kết quả khi người duyệt bấm Duyệt / Từ chối trong mail (cột AN)
+  'Email người tạo phiếu'];
 
 var AUTO_SHEETS = {
   QL_TASK: {
@@ -1485,7 +1489,7 @@ function setupV13() {
 }
 
 /* ---------- V14: Dịch vụ mua ngoài – chỉ người tạo phiếu được sửa · gửi mail cho người duyệt ---------- */
-var DV_COL = { req: 9, approver: 11, creator: 34, mail1: 36, mail2: 38, mailLog: 39 };
+var DV_COL = { req: 9, approver: 11, creator: 34, mail1: 36, mail2: 38, mailLog: 39, creatorMail: 40 };
 function normName_(s) { return String(s || '').trim().toLowerCase().replace(/\s+/g, ' '); }
 /** Chỉ người tạo phiếu (cột AH, phiếu cũ: Người yêu cầu) hoặc Quản trị được sửa / xóa phiếu.
  *  Người khác chỉ được thao tác duyệt (đúng các ô duyệt). */
@@ -1502,40 +1506,6 @@ function checkDvOwner_(sh, changes, me) {
       mine.some(function (c) { return isApprovalChange_('DV_MUA_NGOAI', c, null); });
     if (!isAppr) throw new Error('PERM: Chỉ người tạo phiếu (' + owner + ') mới được sửa phiếu này. Người duyệt chỉ được Duyệt / Từ chối.');
   });
-}
-
-/** Gửi mail thông tin phiếu cho người duyệt (vòng 1 hoặc 2) để xem và quyết định */
-function dvMail_(p) {
-  var sh = sheet_('DV_MUA_NGOAI'), r = Number(p.row), round = Number(p.round) === 2 ? 2 : 1;
-  if (r < 5) throw new Error('Dòng không hợp lệ');
-  checkDvOwner_(sh, [{ row: r, col: 1, value: '' }], p._me);
-  var v = sh.getRange(r, 1, 1, 39).getDisplayValues()[0];
-  var to = String(v[(round === 1 ? DV_COL.mail1 : DV_COL.mail2) - 1] || '').trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new Error('Email người duyệt vòng ' + round + ' chưa đúng – nhập email rồi bấm Lưu trước khi gửi');
-  var who = round === 1 ? v[10] : v[30], pos = round === 1 ? v[34] : v[36];
-  var link = /^https:\/\//.test(String(p.link || '')) ? String(p.link) : '';
-  var esc = function (s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
-  var row = function (k, val) { return val ? '<tr><td style="padding:4px 12px 4px 0;color:#5d706e;white-space:nowrap">' + k + '</td><td style="padding:4px 0">' + esc(val) + '</td></tr>' : ''; };
-  var quotes = [[v[23], v[24]], [v[25], v[26]], [v[27], v[28]]].filter(function (q) { return q[0]; })
-    .map(function (q) { return esc(q[0]) + (q[1] ? ': ' + esc(q[1]) + ' đ' : ''); }).join('<br>');
-  var html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#10302d">'
-    + '<p>Kính gửi ' + esc(pos ? pos + ' ' : '') + esc(who || 'Anh/Chị') + ',</p>'
-    + '<p>Phiếu <b>' + esc(v[0]) + '</b> đang chờ Anh/Chị <b>duyệt vòng ' + round + '</b>:</p>'
-    + '<table style="border-collapse:collapse">'
-    + row('Nội dung', v[5]) + row('Chi tiết', v[6]) + row('Kho', v[2]) + row('Loại', v[3]) + row('Mức độ', v[4])
-    + row('Bộ phận yêu cầu', v[7]) + row('Người yêu cầu', v[8]) + row('Người thực hiện', v[9])
-    + row('Hoàn thành dự kiến', v[14]) + row('Nhà cung cấp chọn', v[16]) + row('Chi phí dự kiến', v[17] ? v[17] + ' đ' : '')
-    + row('Lý do chọn NCC', v[29]) + (round === 2 ? row('Vòng 1', (v[10] || '') + ' – đã duyệt ' + (v[12] || '')) : '')
-    + '</table>' + (quotes ? '<p><b>So sánh báo giá:</b><br>' + quotes + '</p>' : '')
-    + (link ? '<p><a href="' + esc(link) + '" style="display:inline-block;background:#17a99a;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Mở phiếu để Duyệt / Từ chối</a></p>' : '')
-    + '<p style="color:#5d706e;font-size:12px">Gửi từ web Kho Vật Tư Cụm M12 bởi ' + esc(p.user || '') + '.</p></div>';
-  MailApp.sendEmail({ to: to, subject: '[Duyệt vòng ' + round + '] ' + v[0] + ' – ' + v[5], htmlBody: html, name: 'Kho Vật Tư Cụm M12' });
-  var stamp = Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM HH:mm') + ' → vòng ' + round + ': ' + to;
-  var logC = sh.getRange(r, DV_COL.mailLog), old = String(logC.getValue() || '');
-  logC.setValue(old ? old + '\n' + stamp : stamp);
-  log_(p, 'Gửi mail duyệt', 'DV_MUA_NGOAI', 'Dòng ' + r, '', stamp);
-  bumpRev_('DV_MUA_NGOAI');
-  return { ok: true, sent: to, quota: MailApp.getRemainingDailyQuota() };
 }
 
 /**
@@ -1556,6 +1526,158 @@ function setupV14() {
   if (!sh) { createAutoSheet_('PHIEU_NX'); out.push('PHIEU_NX: đã tạo'); } else { reapplyAuto_(sh, 'PHIEU_NX'); out.push('PHIEU_NX: đã có'); }
   out.push('Quyền gửi mail còn ' + MailApp.getRemainingDailyQuota() + ' mail hôm nay');
   try { cache_().remove('DEPS'); } catch (e) {}
+  bumpRev_('*');
+  Logger.log(out.join('\n'));
+  return out.join('\n');
+}
+
+/* ---------- V15: Duyệt / Từ chối ngay trong mail ----------
+ * Người tạo phiếu soạn lời nhắn → web gọi dvMail → mail gửi người duyệt kèm tóm tắt phiếu + 2 nút Duyệt / Từ chối.
+ * Mỗi lần gửi tạo 1 mã bí mật (lưu ở ScriptProperties, không gửi về web) → bấm nút trong mail mở trang xác nhận
+ * của Apps Script → ghi kết quả vào phiếu như khi duyệt trên web → mail báo kết quả cho người tạo phiếu. */
+var DV_WAIT2_ = 'Chờ duyệt vòng 2';
+function escH_(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function dvRowById_(sh, id) {
+  var last = sh.getLastRow(); if (last < 5 || !id) return 0;
+  var ids = sh.getRange(5, 1, last - 4, 1).getDisplayValues();
+  for (var i = 0; i < ids.length; i++) if (String(ids[i][0]).trim() === String(id).trim()) return 5 + i;
+  return 0;
+}
+function dvSummary_(v, round) {
+  var row = function (k, val) { return val ? '<tr><td style="padding:4px 14px 4px 0;color:#5d706e;white-space:nowrap;vertical-align:top">' + k + '</td><td style="padding:4px 0">' + escH_(val) + '</td></tr>' : ''; };
+  var quotes = [[v[23], v[24]], [v[25], v[26]], [v[27], v[28]]].filter(function (q) { return q[0]; })
+    .map(function (q) { return escH_(q[0]) + (q[1] ? ': ' + escH_(q[1]) + ' đ' : '') + (q[0] === v[16] ? ' <b style="color:#17a99a">(chọn)</b>' : ''); }).join('<br>');
+  return '<table style="border-collapse:collapse;font-size:14px">'
+    + row('Mã phiếu', v[0]) + row('Nội dung', v[5]) + row('Chi tiết', v[6]) + row('Kho', v[2]) + row('Loại', v[3]) + row('Mức độ', v[4])
+    + row('Bộ phận yêu cầu', v[7]) + row('Người yêu cầu', v[8]) + row('Người thực hiện', v[9])
+    + row('Bắt đầu – hoàn thành dự kiến', [v[13], v[14]].filter(String).join(' → ')) + row('Nhà cung cấp chọn', v[16])
+    + row('Chi phí dự kiến', v[17] ? v[17] + ' đ' : '') + row('Lý do chọn NCC', v[29])
+    + (round === 2 ? row('Vòng duyệt 1', (v[10] || '') + ' – đã duyệt ' + (v[12] || '')) : '')
+    + '</table>' + (quotes ? '<p style="font-size:14px"><b>So sánh báo giá:</b><br>' + quotes + '</p>' : '');
+}
+function btn_(href, text, color) {
+  return '<a href="' + escH_(href) + '" style="display:inline-block;background:' + color + ';color:#fff;padding:11px 22px;border-radius:8px;text-decoration:none;font-weight:bold;margin:4px 8px 4px 0">' + text + '</a>';
+}
+
+/** Gửi mail cho người duyệt (vòng 1 hoặc 2): lời nhắn tự soạn + tóm tắt phiếu + nút Duyệt / Từ chối */
+function dvMail_(p) {
+  var sh = sheet_('DV_MUA_NGOAI'), r = Number(p.row), round = Number(p.round) === 2 ? 2 : 1;
+  if (r < 5) throw new Error('Dòng không hợp lệ');
+  checkDvOwner_(sh, [{ row: r, col: 1, value: '' }], p._me);
+  var v = sh.getRange(r, 1, 1, 40).getDisplayValues()[0], stage = String(v[11] || '').trim();
+  if (!v[0]) throw new Error('Phiếu chưa có mã – bấm Lưu rồi thử lại');
+  if (round === 1 && stage === 'Đang báo giá') {   // gửi duyệt luôn khi gửi mail vòng 1
+    if (!String(v[10]).trim()) throw new Error('Phiếu chưa có Người duyệt vòng 1');
+    sh.getRange(r, 12).setValue('Chờ duyệt'); stage = 'Chờ duyệt'; v[11] = stage;
+  }
+  if (round === 1 && stage !== 'Chờ duyệt') throw new Error('Phiếu đang ở bước "' + stage + '" – chỉ gửi duyệt vòng 1 khi phiếu Chờ duyệt');
+  if (round === 2 && stage !== DV_WAIT2_) throw new Error('Phiếu chưa tới bước Chờ duyệt vòng 2 (vòng 1 chưa duyệt)');
+  var to = String(v[(round === 1 ? DV_COL.mail1 : DV_COL.mail2) - 1] || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new Error('Email người duyệt vòng ' + round + ' chưa đúng – nhập email rồi bấm Lưu trước khi gửi');
+  var link = /^https:\/\//.test(String(p.link || '')) ? String(p.link) : '';
+  var token = Utilities.getUuid().replace(/-/g, '');
+  PropertiesService.getScriptProperties().setProperty('DVTOK_' + v[0] + '_' + round, JSON.stringify({ t: token, to: to, link: link, by: p.user || '', at: Date.now() }));
+  var base = ScriptApp.getService().getUrl();
+  var q = function (d) { return base + '?action=dvDecide&id=' + encodeURIComponent(v[0]) + '&n=' + round + '&t=' + token + '&d=' + d; };
+  var msg = String(p.message || '').trim();
+  var html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#10302d;max-width:640px">'
+    + (msg ? '<p>' + escH_(msg).replace(/\n/g, '<br>') + '</p>' : '<p>Phiếu <b>' + escH_(v[0]) + '</b> đang chờ Anh/Chị duyệt vòng ' + round + '.</p>')
+    + '<div style="border:1px solid #d6e4e2;border-radius:10px;padding:12px 16px;margin:12px 0">' + dvSummary_(v, round) + '</div>'
+    + '<p style="margin:16px 0 6px"><b>Quyết định vòng ' + round + ':</b></p>'
+    + btn_(q('ok'), '✓ Duyệt', '#17a99a') + btn_(q('no'), '✕ Từ chối', '#dc3b3b')
+    + (link ? '<p style="font-size:13px">Hoặc <a href="' + escH_(link) + '">mở phiếu trên web Kho Vật Tư</a>.</p>' : '')
+    + '<p style="color:#5d706e;font-size:12px">Nút Duyệt / Từ chối mở trang xác nhận – bấm xác nhận thì kết quả mới được ghi vào phiếu và báo cho người tạo phiếu. Mail gửi từ web Kho Vật Tư Cụm M12 bởi ' + escH_(p.user || '') + '.</p></div>';
+  var subject = String(p.subject || '').trim() || ('[Duyệt vòng ' + round + '] ' + v[0] + ' – ' + v[5]);
+  MailApp.sendEmail({ to: to, subject: subject, htmlBody: html, name: 'Kho Vật Tư Cụm M12' });
+  dvMailLog_(sh, r, Utilities.formatDate(new Date(), CFG.TZ, 'dd/MM HH:mm') + ' → vòng ' + round + ': gửi ' + to);
+  log_(p, 'Gửi mail duyệt', 'DV_MUA_NGOAI', 'Dòng ' + r, '', 'vòng ' + round + ' → ' + to);
+  bumpRev_('DV_MUA_NGOAI');
+  return { ok: true, sent: to, stage: stage, quota: MailApp.getRemainingDailyQuota() };
+}
+function dvMailLog_(sh, r, line) {
+  var c = sh.getRange(r, DV_COL.mailLog), old = String(c.getValue() || '');
+  c.setValue(old ? old + '\n' + line : line);
+}
+
+/** Trang mở từ nút trong mail: xác nhận → ghi kết quả duyệt → báo người tạo phiếu */
+function dvDecidePage_(p) {
+  var page = function (title, body, color) {
+    return HtmlService.createHtmlOutput('<div style="font-family:Arial,sans-serif;max-width:640px;margin:24px auto;padding:0 16px;color:#10302d">'
+      + '<h2 style="color:' + (color || '#0f3d3a') + '">' + title + '</h2>' + body + '</div>').setTitle('Duyệt phiếu – Kho Vật Tư M12')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  };
+  var id = String(p.id || ''), round = Number(p.n) === 2 ? 2 : 1, d = p.d === 'no' ? 'no' : 'ok';
+  var props = PropertiesService.getScriptProperties(), key = 'DVTOK_' + id + '_' + round, info = null;
+  try { info = JSON.parse(props.getProperty(key) || 'null'); } catch (e) {}
+  if (!info || !p.t || info.t !== String(p.t)) return page('Liên kết không còn hiệu lực', '<p>Phiếu này đã được xử lý, hoặc người tạo phiếu đã gửi lại mail mới (chỉ nút trong mail mới nhất còn dùng được).</p>', '#b45309');
+  var sh = sheet_('DV_MUA_NGOAI'), r = dvRowById_(sh, id);
+  if (!r) return page('Không tìm thấy phiếu ' + escH_(id), '<p>Phiếu có thể đã bị xóa.</p>', '#dc3b3b');
+  var v = sh.getRange(r, 1, 1, 40).getDisplayValues()[0], stage = String(v[11] || '').trim();
+  var expect = round === 1 ? 'Chờ duyệt' : DV_WAIT2_;
+  if (stage !== expect) { props.deleteProperty(key); return page('Phiếu đã được xử lý', '<p>Phiếu <b>' + escH_(id) + '</b> hiện ở bước <b>' + escH_(stage) + '</b> – không cần duyệt vòng ' + round + ' nữa.</p>', '#b45309'); }
+  var who = round === 1 ? v[10] : v[30];
+  var form = function (dd) {
+    return '<form method="get" action="' + escH_(ScriptApp.getService().getUrl()) + '" target="_top" style="margin-top:14px">'
+      + '<input type="hidden" name="action" value="dvDecide"><input type="hidden" name="id" value="' + escH_(id) + '"><input type="hidden" name="n" value="' + round + '">'
+      + '<input type="hidden" name="t" value="' + escH_(p.t) + '"><input type="hidden" name="d" value="' + dd + '"><input type="hidden" name="go" value="1">'
+      + (dd === 'no' ? '<label style="display:block;font-weight:bold;margin-bottom:6px">Lý do từ chối (bắt buộc)</label><textarea name="reason" required rows="4" style="width:100%;box-sizing:border-box;padding:8px;font:inherit;border:1px solid #c9d6d4;border-radius:8px"></textarea>'
+        : '<label style="display:block;font-weight:bold;margin-bottom:6px">Ý kiến (không bắt buộc)</label><textarea name="reason" rows="2" style="width:100%;box-sizing:border-box;padding:8px;font:inherit;border:1px solid #c9d6d4;border-radius:8px"></textarea>')
+      + '<button type="submit" style="margin-top:10px;background:' + (dd === 'no' ? '#dc3b3b' : '#17a99a') + ';color:#fff;border:0;padding:11px 22px;border-radius:8px;font-weight:bold;font-size:15px;cursor:pointer">'
+      + (dd === 'no' ? '✕ Xác nhận TỪ CHỐI' : '✓ Xác nhận DUYỆT') + ' vòng ' + round + '</button></form>';
+  };
+  if (p.go !== '1') {
+    return page((d === 'no' ? 'Từ chối' : 'Duyệt') + ' phiếu ' + escH_(id) + ' – vòng ' + round,
+      '<p>Người duyệt: <b>' + escH_(who || '—') + '</b></p><div style="border:1px solid #d6e4e2;border-radius:10px;padding:12px 16px">' + dvSummary_(v, round) + '</div>' + form(d)
+      + '<p style="font-size:13px;color:#5d706e;margin-top:14px">Bấm nhầm? ' + (d === 'no' ? 'Chuyển sang <b>Duyệt</b>:' : 'Chuyển sang <b>Từ chối</b>:') + '</p>' + form(d === 'no' ? 'ok' : 'no'));
+  }
+  var reason = String(p.reason || '').trim();
+  if (d === 'no' && !reason) return page('Cần nhập lý do từ chối', '<p>Quay lại trang trước và nhập lý do.</p>', '#b45309');
+  var today = new Date(), stamp = Utilities.formatDate(today, CFG.TZ, 'dd/MM/yyyy HH:mm'), result;
+  var me = { name: who || 'Người duyệt (qua mail)', role: 'editor', approver: true };
+  if (round === 1) {
+    var next = d === 'no' ? 'Từ chối' : (String(v[30]).trim() ? DV_WAIT2_ : 'Đã duyệt');
+    sh.getRange(r, 12).setValue(next); sh.getRange(r, 13).setValue(today).setNumberFormat('dd/mm/yyyy');
+    result = d === 'no' ? 'TỪ CHỐI' : (next === DV_WAIT2_ ? 'ĐÃ DUYỆT vòng 1 → chuyển Chờ duyệt vòng 2' : 'ĐÃ DUYỆT');
+  } else {
+    sh.getRange(r, 12).setValue(d === 'no' ? 'Từ chối' : 'Đã duyệt');
+    sh.getRange(r, 32).setValue(d === 'no' ? 'Từ chối' : 'Đã duyệt'); sh.getRange(r, 33).setValue(today).setNumberFormat('dd/mm/yyyy');
+    result = d === 'no' ? 'TỪ CHỐI ở vòng 2' : 'ĐÃ DUYỆT vòng 2 – phiếu được duyệt';
+  }
+  if (reason) { var ex = sh.getRange(r, 20), old = String(ex.getValue() || ''); ex.setValue((old ? old + '\n' : '') + 'Vòng ' + round + ' – ' + (who || 'người duyệt') + ': ' + reason); }
+  sh.getRange(r, 23).setValue(stamp);
+  props.deleteProperty(key);
+  dvMailLog_(sh, r, Utilities.formatDate(today, CFG.TZ, 'dd/MM HH:mm') + ' ← vòng ' + round + ': ' + (d === 'no' ? 'Từ chối' : 'Đã duyệt') + ' qua mail (' + (who || '') + ')');
+  log_({ user: me.name + ' (qua mail)' }, d === 'no' ? 'Từ chối qua mail' : 'Duyệt qua mail', 'DV_MUA_NGOAI', 'Dòng ' + r, stage, result);
+  bumpRev_('DV_MUA_NGOAI');
+  // Báo kết quả cho người tạo phiếu
+  var ownerMail = String(v[DV_COL.creatorMail - 1] || '').trim(), notified = '';
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerMail)) {
+    try {
+      MailApp.sendEmail({ to: ownerMail, subject: '[Kết quả duyệt] ' + id + ' – ' + result, name: 'Kho Vật Tư Cụm M12',
+        htmlBody: '<div style="font-family:Arial,sans-serif;font-size:14px;color:#10302d"><p>Phiếu <b>' + escH_(id) + '</b> – ' + escH_(v[5]) + '</p>'
+          + '<p style="font-size:16px"><b style="color:' + (d === 'no' ? '#dc3b3b' : '#17a99a') + '">' + escH_(result) + '</b> bởi ' + escH_(who || 'người duyệt') + ' lúc ' + stamp + '.</p>'
+          + (reason ? '<p>Ý kiến: ' + escH_(reason).replace(/\n/g, '<br>') + '</p>' : '')
+          + '<p>' + (d === 'no' ? 'Vui lòng xem lại phiếu, giải trình / chỉnh sửa rồi gửi duyệt lại.' : (round === 1 && String(v[30]).trim() ? 'Bước tiếp theo: gửi mail duyệt vòng 2 cho ' + escH_(v[30]) + '.' : 'Bước tiếp theo: bắt đầu thực hiện.')) + '</p>'
+          + (info.link ? '<p><a href="' + escH_(info.link) + '">Mở phiếu trên web</a></p>' : '') + '</div>' });
+      notified = ownerMail;
+    } catch (e) {}
+  }
+  return page(d === 'no' ? '✕ Đã từ chối phiếu ' + escH_(id) : '✓ Đã duyệt phiếu ' + escH_(id),
+    '<p>Kết quả: <b>' + escH_(result) + '</b> · ' + stamp + '.</p>' + (reason ? '<p>Ý kiến: ' + escH_(reason) + '</p>' : '')
+    + '<p>' + (notified ? 'Đã báo kết quả cho người tạo phiếu qua mail ' + escH_(notified) + '.' : 'Người tạo phiếu sẽ thấy kết quả trên web Kho Vật Tư.') + '</p><p style="color:#5d706e">Có thể đóng trang này.</p>',
+    d === 'no' ? '#dc3b3b' : '#17a99a');
+}
+
+/**
+ * CHẠY 1 LẦN cho bản V15 (chọn setupV15 → ▶ Chạy → nếu Google hỏi quyền thì Cho phép, rồi Triển khai phiên bản mới).
+ *  DV_MUA_NGOAI: thêm cột AN "Email người tạo phiếu" (nhận mail báo kết quả duyệt).
+ */
+function setupV15() {
+  var ss = ss_(), out = [];
+  if (!ss.getSheetByName('PHIEU_NX')) out.push(setupV14());
+  var dv = ss.getSheetByName('DV_MUA_NGOAI');
+  if (dv) addCols_(dv, DV_EXTRA_HEAD.map(function (h, i) { return { L: colLetter_(24 + i), h: h }; }), 4 + (AUTO_SHEETS.DV_MUA_NGOAI.rows || 1000), out);
+  out.push('Web App URL (nút trong mail dùng địa chỉ này): ' + ScriptApp.getService().getUrl());
   bumpRev_('*');
   Logger.log(out.join('\n'));
   return out.join('\n');

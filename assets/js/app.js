@@ -1363,7 +1363,7 @@
       <dt>Thói quen</dt><dd>Đầu ngày xem tab “Quá hạn” và “Hôm nay”. Cuối tuần nhóm theo người phụ trách và rà mục “Dễ bị sót”.</dd></dl>
       <h2>Dành cho Quản lý: Dịch vụ mua ngoài</h2><dl>
       <dt>Dùng khi nào</dt><dd>Mua CCDC không có trong hệ thống kho, hoặc thuê dịch vụ nhà cung cấp: vệ sinh máy lạnh, xịt côn trùng, sửa chữa nhà vệ sinh…</dd>
-      <dt>Thông tin</dt><dd>Mỗi yêu cầu chia 6 phần theo thứ tự: ① Thông tin yêu cầu (nội dung, loại, mức độ, kho, bộ phận yêu cầu) · ② Người thực hiện &amp; tiến độ · ③ Timeline dự kiến · ④ Nhà cung cấp &amp; chi phí (bảng so sánh báo giá 2–3 NCC, tích ◉ chọn NCC thực hiện; chọn NCC không rẻ nhất phải ghi lý do) · ⑤ Phê duyệt: Vòng duyệt 1 (bắt buộc) và Vòng duyệt 2 (nhập người duyệt vòng 2 nếu cần – duyệt vòng 1 xong chuyển “Chờ duyệt vòng 2”) · ⑥ Giải trình. Bắt buộc: nội dung, bộ phận yêu cầu, người thực hiện, ngày hoàn thành dự kiến; từ bước “Chờ duyệt” trở đi phải có người duyệt. Chỉ <b>người tạo phiếu</b> (và Quản trị) sửa được phiếu; người duyệt chỉ bấm Duyệt / Từ chối. Mỗi vòng duyệt ghi Chức vụ + Email người duyệt, bấm <b>📧 Gửi</b> để gửi thông tin phiếu tới mail người duyệt (có nút mở thẳng phiếu).</dd>
+      <dt>Thông tin</dt><dd>Mỗi yêu cầu chia 6 phần theo thứ tự: ① Thông tin yêu cầu (nội dung, loại, mức độ, kho, bộ phận yêu cầu) · ② Người thực hiện &amp; tiến độ · ③ Timeline dự kiến · ④ Nhà cung cấp &amp; chi phí (bảng so sánh báo giá 2–3 NCC, tích ◉ chọn NCC thực hiện; chọn NCC không rẻ nhất phải ghi lý do) · ⑤ Phê duyệt: Vòng duyệt 1 (bắt buộc) và Vòng duyệt 2 (nhập người duyệt vòng 2 nếu cần – duyệt vòng 1 xong chuyển “Chờ duyệt vòng 2”) · ⑥ Giải trình. Bắt buộc: nội dung, bộ phận yêu cầu, người thực hiện, ngày hoàn thành dự kiến; từ bước “Chờ duyệt” trở đi phải có người duyệt. Chỉ <b>người tạo phiếu</b> (và Quản trị) sửa được phiếu; người duyệt chỉ bấm Duyệt / Từ chối. Mỗi vòng duyệt ghi Chức vụ + Email người duyệt, bấm <b>📧 Gửi</b> → soạn lời nhắn → mail tới người duyệt kèm tóm tắt phiếu và nút <b>Duyệt / Từ chối</b> ngay trong mail; kết quả tự ghi vào phiếu và mail báo về <b>Email người tạo phiếu</b>. Đang nhập dở mà lỡ đóng / tải lại trang: mở lại “Yêu cầu mới” là nội dung được khôi phục.</dd>
       <dt>Ai làm gì</dt><dd><b>Người thực hiện</b> đi báo giá, bấm “Gửi duyệt”, sau khi được duyệt thì “Bắt đầu thực hiện”, “Bàn giao – chờ nghiệm thu”, “Nghiệm thu – Hoàn thành”. <b>Người duyệt yêu cầu</b> xem nội dung, chi phí rồi bấm “Duyệt” hoặc “Từ chối” (từ chối phải ghi lý do ở Giải trình). Chỉ tài khoản có quyền Người duyệt yêu cầu mới thấy nút Duyệt / Từ chối.</dd>
       <dt>Tiến độ</dt><dd>Đang báo giá → Chờ duyệt → Đã duyệt → Đang thực hiện → Chờ nghiệm thu → Hoàn thành (hoặc dừng ở Từ chối / Hủy). Trong chi tiết yêu cầu có nút chuyển sang bước kế tiếp: Duyệt / Từ chối tự ghi ngày duyệt; Nghiệm thu tự ghi ngày hoàn thành thực tế.</dd>
       <dt>Giải trình</dt><dd>Bắt buộc khi yêu cầu quá hạn timeline, hoàn thành trễ, chi phí thực tế vượt dự kiến, bị từ chối hoặc hủy. Tab “Thiếu giải trình” liệt kê các yêu cầu còn thiếu.</dd>
@@ -1376,17 +1376,54 @@
   }
 
   /* ------------------------------------------------------------------ drawer */
-  function openDrawer(title, body, foot) {
+  function openDrawer(title, body, foot, draftKey) {
     $('#drawerTitle').textContent = title;
     $('#drawerBody').innerHTML = body;
     $('#drawerFoot').innerHTML = foot || '';
     $('#drawer').classList.add('open'); $('#drawer').setAttribute('aria-hidden', 'false');
+    state.draftKey = draftKey || '';
+    if (draftKey) setTimeout(() => restoreDraft(draftKey), 0);
   }
   function closeDrawer() {
     $('#drawer').classList.remove('open'); $('#drawer').setAttribute('aria-hidden', 'true');
+    state.draftKey = '';
     if (state.pendingRender) setTimeout(rerender, 250);
   }
-
+  /* ---------- Chống mất nội dung đang nhập ----------
+   * Bấm ra ngoài khung / phím Esc không còn đóng ngăn nhập khi đã gõ nội dung; nút Đóng hỏi lại.
+   * Phiếu / dòng MỚI tự lưu nháp trên máy (mở lại là khôi phục), xóa nháp khi lưu thành công. */
+  const drawerFields = () => $$('#drawerBody input, #drawerBody textarea, #drawerBody select').filter(el => el.type !== 'file' && el.type !== 'hidden');
+  function drawerDirty() {
+    if (!$('#drawer').classList.contains('open')) return false;
+    return drawerFields().some(el => el.tagName === 'SELECT' ? [...el.options].some(o => o.selected !== o.defaultSelected)
+      : (el.type === 'checkbox' || el.type === 'radio') ? el.checked !== el.defaultChecked : el.value !== el.defaultValue);
+  }
+  const draftLS = k => 'draft:' + k;
+  function saveDraft() {
+    const k = state.draftKey; if (!k) return;
+    const vals = drawerFields().map(el => (el.type === 'checkbox' || el.type === 'radio') ? !!el.checked : el.value);
+    if (drawerDirty()) LS.set(draftLS(k), { t: Date.now(), n: vals.length, vals }); else LS.del(draftLS(k));
+  }
+  const saveDraftSoon = debounce(saveDraft, 400);
+  function restoreDraft(k) {
+    const d = LS.get(draftLS(k), null), els = drawerFields();
+    if (d && d.n === els.length && Date.now() - d.t < 7 * 86400000) {
+      els.forEach((el, i) => {
+        const v = d.vals[i];
+        if (el.type === 'checkbox' || el.type === 'radio') el.checked = !!v; else if (v != null && !el.disabled) el.value = v;
+      });
+      els.forEach(el => { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); });
+      toast('Đã khôi phục nội dung đang nhập dở lần trước');
+    }
+    $('#drawerBody').addEventListener('input', saveDraftSoon);
+    $('#drawerBody').addEventListener('change', saveDraftSoon);
+  }
+  function clearDraft(k) { LS.del(draftLS(k || state.draftKey)); }
+  /** Đóng ngăn nhập theo yêu cầu người dùng: hỏi lại nếu đang có nội dung chưa lưu */
+  function askCloseDrawer() {
+    if (drawerDirty() && !confirm('Nội dung đang nhập chưa được lưu.\nThoát và bỏ nội dung này?')) return;
+    clearDraft(); closeDrawer();
+  }
   /** Mã kế tiếp theo kho: tiền tố của kho + số thứ tự lớn nhất đang có + 1 */
   function nextSeqCode(def, kho) {
     const q = def.seqCode, pre = (q.prefix || {})[kho] || `PDA-${kho || 'X'}-`, c = colNum(q.col), s = sh(def.name);
@@ -1472,7 +1509,7 @@
     const title = isNew ? `Thêm dòng – ${schemaOf(name).title}` : `${schemaOf(name).title} · dòng ${r}`;
     const ext = DRAWER_EXT[name];   // phần bổ sung riêng từng tab (VD: ngày nhập + người nhập máy PDA)
     openDrawer(title, `${!isNew ? `<div class="muted" style="margin-bottom:12px">${esc(rowLabel(def, r))}</div>` : ''}<div class="form">${fields}</div>${ext ? ext.html(r, isNew) : ''}${imgs}`,
-      `${!isNew && def.addRow ? '<button class="btn danger need-edit" id="dDel">🗑 Xóa dòng</button>' : ''}<span style="flex:1"></span><button class="btn" data-close>Đóng</button><button class="btn primary need-edit" id="dSave">${isNew ? '＋ Thêm vào Sheet' : '💾 Lưu thay đổi'}</button>`);
+      `${!isNew && def.addRow ? '<button class="btn danger need-edit" id="dDel">🗑 Xóa dòng</button>' : ''}<span style="flex:1"></span><button class="btn" data-close>Đóng</button><button class="btn primary need-edit" id="dSave">${isNew ? '＋ Thêm vào Sheet' : '💾 Lưu thay đổi'}</button>`, isNew ? 'row-new:' + name : '');
     const body = $('#drawerBody');
     // Tự điền tên/ĐVT khi chọn mã; tự sinh mã danh mục
     if (def.autoCode && isNew) {
@@ -1536,6 +1573,7 @@
       if (ext && ext.save(r, isNew, values, changes) === false) return;
       if (isNew) {
         const op = enqueue('append', { sheet: name, values, dataStart: def.dataStart, lastCol: def.lastCol });
+        clearDraft('row-new:' + name);
         toast(state.apiUrl ? `Đã thêm dòng ${op.payload._row} – đang đồng bộ` : `Đã thêm dòng ${op.payload._row} trên máy`);
       } else if (changes.length) {
         enqueue('update', { sheet: name, changes });
@@ -3901,6 +3939,7 @@
       const values = {};
       Object.keys(fields).forEach(c => { if (fields[c] !== '' && fields[c] != null) values[c] = fields[c]; });
       const op = enqueue('append', { sheet: TASK, values, dataStart: 5, lastCol: T_HEAD.length });
+      clearDraft('task-new');
       return op.payload._row;
     }
     const changes = [];
@@ -3946,7 +3985,7 @@
         <div class="gallery" id="imgGrid"></div>
         <label class="upload mt need-edit" id="upl"><input type="file" accept="image/*" multiple id="imgInput"><b>Bấm để chọn ảnh</b> hoặc kéo thả vào đây<br><small>Trên điện thoại có thể chụp trực tiếp · ảnh tự nén ≤ 1600px</small></label>` : ''}`;
     openDrawer(isNew ? 'Task mới' : 'Chi tiết task', body,
-      `${t ? '<button class="btn danger need-edit" id="tDel">🗑 Xóa task</button>' : ''}<span style="flex:1"></span>${t && t.status === 'Chờ duyệt' && canApprove() ? '<button class="btn primary" id="tApprove">✓ Duyệt hoàn thành</button>' : ''}<button class="btn" data-close>Đóng</button><button class="btn primary need-edit" id="tSave">${isNew ? '＋ Tạo task' : '💾 Lưu'}</button>`);
+      `${t ? '<button class="btn danger need-edit" id="tDel">🗑 Xóa task</button>' : ''}<span style="flex:1"></span>${t && t.status === 'Chờ duyệt' && canApprove() ? '<button class="btn primary" id="tApprove">✓ Duyệt hoàn thành</button>' : ''}<button class="btn" data-close>Đóng</button><button class="btn primary need-edit" id="tSave">${isNew ? '＋ Tạo task' : '💾 Lưu'}</button>`, isNew ? 'task-new' : '');
 
     const drawCk = () => {
       const n = items.length, nd = items.filter(i => i.done).length;
@@ -4019,8 +4058,8 @@
     // V11: so sánh nhà cung cấp (X–AC), lý do chọn (AD), vòng duyệt 2 (AE–AG)
     v1: 24, q1: 25, v2: 26, q2: 27, v3: 28, q3: 29, why: 30, appr2: 31, res2: 32, appr2At: 33,
     // V14: người tạo phiếu, chức vụ + email người duyệt, lịch sử gửi mail (AH–AM)
-    creator: 34, pos1: 35, mail1: 36, pos2: 37, mail2: 38, mailLog: 39 };
-  const DV_NCOL = 39;
+    creator: 34, pos1: 35, mail1: 36, pos2: 37, mail2: 38, mailLog: 39, creatorMail: 40 };
+  const DV_NCOL = 40;
   const myName = () => (state.me && !state.me.master && state.me.name) || state.user || '';
   const sameName = (a, b) => String(a || '').trim().toLowerCase().replace(/\s+/g, ' ') === String(b || '').trim().toLowerCase().replace(/\s+/g, ' ');
   const isAdminMe = () => !state.me || state.me.role === 'admin';
@@ -4047,7 +4086,7 @@
         explain: g(DV.explain), docs: g(DV.docs), upd: g(DV.upd),
         quotes: [[g(DV.v1), val(DVS, r, DV.q1)], [g(DV.v2), val(DVS, r, DV.q2)], [g(DV.v3), val(DVS, r, DV.q3)]].map(([n, q]) => ({ name: n.trim(), price: q === '' || q == null ? '' : num(q) || 0 })),
         why: g(DV.why), appr2: g(DV.appr2).trim(), res2: g(DV.res2), appr2At: d(DV.appr2At),
-        creator: g(DV.creator).trim(), pos1: g(DV.pos1), mail1: g(DV.mail1).trim(), pos2: g(DV.pos2), mail2: g(DV.mail2).trim(), mailLog: g(DV.mailLog) };
+        creator: g(DV.creator).trim(), pos1: g(DV.pos1), mail1: g(DV.mail1).trim(), pos2: g(DV.pos2), mail2: g(DV.mail2).trim(), mailLog: g(DV.mailLog), creatorMail: g(DV.creatorMail).trim() };
       x.closed = stage === 'Hoàn thành' || DV_STOP.includes(stage);
       const t0 = today0();
       x.left = x.due ? Math.round((x.due - t0) / 86400000) : null;
@@ -4206,7 +4245,7 @@
     const iso = d => d ? isoOf(d) : '';
     const v = x ? { ...x, date: iso(x.date), start: iso(x.start), due: iso(x.due), doneAt: iso(x.doneAt), apprAt: iso(x.apprAt), appr2At: iso(x.appr2At), quotes: x.quotes.map(q => ({ ...q })) }
       : { date: isoOf(new Date()), kho: k, type: 'Dịch vụ', level: 'Bình thường', title: '', detail: '', dept: '', req: state.user || '', handler: '', approver: '', stage: 'Đang báo giá', apprAt: '', start: '', due: '', doneAt: '', vendor: '', est: '', cost: '', explain: '', docs: '',
-        quotes: [0, 1, 2].map(() => ({ name: '', price: '' })), why: '', appr2: '', res2: '', appr2At: '', creator: myName(), pos1: '', mail1: '', pos2: '', mail2: '', mailLog: '' };
+        quotes: [0, 1, 2].map(() => ({ name: '', price: '' })), why: '', appr2: '', res2: '', appr2At: '', creator: myName(), pos1: '', mail1: '', pos2: '', mail2: '', mailLog: '', creatorMail: LS.get('myEmail', '') || '' };
     // Yêu cầu cũ (trước V11) chỉ có 1 nhà cung cấp → đưa vào dòng NCC 1 của bảng so sánh
     if (!v.quotes.some(q => q.name) && v.vendor) v.quotes[0] = { name: v.vendor, price: v.est || '' };
     // Chỉ người tạo phiếu (phiếu cũ: Người yêu cầu) hoặc Quản trị được sửa; người duyệt chỉ Duyệt / Từ chối
@@ -4320,6 +4359,7 @@
       </div>
 
       <div class="sec-title">⑤ Phê duyệt</div>
+      <div class="field" style="margin-bottom:10px"><label for="dvOwnerMail">Email người tạo phiếu <span class="muted" style="font-weight:500">(nhận mail báo kết quả khi người duyệt bấm Duyệt / Từ chối trong mail)</span></label><input class="input" id="dvOwnerMail" type="email" value="${esc(v.creatorMail || '')}" placeholder="ten@ghn.vn" ${ro}></div>
       <div class="appr-box">
         <div class="appr-round">Vòng duyệt 1</div>
         <div class="form" style="margin:0">
@@ -4347,7 +4387,7 @@
         <div class="gallery" id="imgGrid"></div>
         <label class="upload mt need-edit" id="upl"><input type="file" accept="image/*" multiple id="imgInput"><b>Bấm để chọn ảnh</b> hoặc kéo thả vào đây<br><small>Trên điện thoại có thể chụp trực tiếp · ảnh tự nén ≤ 1600px</small></label>` : ''}`;
     openDrawer(isNew ? 'Yêu cầu dịch vụ / mua ngoài mới' : 'Chi tiết yêu cầu', body,
-      `${x ? '<button class="btn danger need-edit" id="dvDel" title="Xóa yêu cầu">🗑</button>' : ''}<span style="flex:1"></span><button class="btn" data-close>Đóng</button><button class="btn primary need-edit" id="dvSave">${isNew ? '＋ Tạo yêu cầu' : '💾 Lưu'}</button>`);
+      `${x ? '<button class="btn danger need-edit" id="dvDel" title="Xóa yêu cầu">🗑</button>' : ''}<span style="flex:1"></span><button class="btn" data-close>Đóng</button><button class="btn primary need-edit" id="dvSave">${isNew ? '＋ Tạo yêu cầu' : '💾 Lưu'}</button>`, isNew ? 'dv-new' : '');
     ['dvTitle', 'dvDept', 'dvHandler', 'dvDue', 'dvExplain', 'dvAppr', 'dvWhy'].forEach(id => $('#' + id).addEventListener('input', e => e.target.classList.remove('bad')));
 
     const fail = (miss) => {
@@ -4363,6 +4403,7 @@
         f[DV.id] = nextDVId();
         const values = {}; Object.keys(f).forEach(c => { if (f[c] !== '' && f[c] != null) values[c] = f[c]; });
         enqueue('append', { sheet: DVS, values, dataStart: 5, lastCol: DV_NCOL });
+        clearDraft('dv-new');
         toast(`Đã tạo yêu cầu ${f[DV.id]}`);
       } else {
         const dateCols = [DV.date, DV.apprAt, DV.start, DV.due, DV.doneAt, DV.appr2At];
@@ -4411,9 +4452,10 @@
         [DV.est]: $v('dvEst') === '' ? '' : Number($v('dvEst')), [DV.cost]: $v('dvCost') === '' ? '' : Number($v('dvCost')), [DV.explain]: $v('dvExplain'), [DV.docs]: $v('dvDocs'),
         [DV.v1]: quotes[0].name, [DV.q1]: quotes[0].price, [DV.v2]: quotes[1].name, [DV.q2]: quotes[1].price, [DV.v3]: quotes[2].name, [DV.q3]: quotes[2].price,
         [DV.why]: $v('dvWhy'), [DV.appr2]: $v('dvAppr2'), [DV.res2]: v.res2 || '', [DV.appr2At]: v.appr2At || '',
-        [DV.creator]: v.creator || owner || myName(), [DV.pos1]: $v('dvPos1'), [DV.mail1]: $v('dvMail1'), [DV.pos2]: $v('dvPos2'), [DV.mail2]: $v('dvMail2')
+        [DV.creator]: v.creator || owner || myName(), [DV.pos1]: $v('dvPos1'), [DV.mail1]: $v('dvMail1'), [DV.pos2]: $v('dvPos2'), [DV.mail2]: $v('dvMail2'), [DV.creatorMail]: $v('dvOwnerMail')
       };
-      const badMail = [['dvMail1', f[DV.mail1]], ['dvMail2', f[DV.mail2]]].filter(m => m[1] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m[1]));
+      if (f[DV.creatorMail]) LS.set('myEmail', f[DV.creatorMail]);
+      const badMail = [['dvMail1', f[DV.mail1]], ['dvMail2', f[DV.mail2]], ['dvOwnerMail', f[DV.creatorMail]]].filter(m => m[1] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m[1]));
       if (badMail.length) return fail(badMail.map(m => [m[0], 'email đúng dạng (VD ten@ghn.vn)']));
       if (token) Object.assign(f, apprFields(token));
       const st = f[DV.stage];
@@ -4455,22 +4497,34 @@
         if (!$('#dvMail' + n).value) $('#dvMail' + n).value = prev['mail' + same] || '';
       });
     });
-    // Gửi mail thông tin phiếu cho người duyệt
-    $$('#drawerBody [data-mail]').forEach(b => b.onclick = async () => {
-      const n = +b.dataset.mail, mail = $('#dvMail' + n).value.trim();
+    // 📧 Gửi: soạn mail gửi người duyệt – mail có tóm tắt phiếu + nút Duyệt / Từ chối bấm ngay trong mail
+    $$('#drawerBody [data-mail]').forEach(b => b.onclick = () => {
+      const n = +b.dataset.mail, mail = $('#dvMail' + n).value.trim(), who = n === 1 ? ($('#dvAppr').value.trim() || v.approver) : ($('#dvAppr2').value.trim() || v.appr2);
       if (!mail) { toast('Nhập email người duyệt vòng ' + n, 'warn'); $('#dvMail' + n).focus(); return; }
-      if (mail !== v['mail' + n] || $('#dvPos' + n).value.trim() !== (v['pos' + n] || '')) { toast('Bấm 💾 Lưu phiếu trước, rồi mở lại để gửi mail', 'warn'); return; }
+      if (drawerDirty()) { toast('Bấm 💾 Lưu phiếu trước, rồi mở lại để gửi mail', 'warn'); return; }
       if (!state.apiUrl) { toast('Cần kết nối Google Sheet để gửi mail', 'warn'); return; }
       if (state.queue.length) { toast('Đang đồng bộ phiếu lên Sheet – thử lại sau vài giây', 'warn'); return; }
-      if (!confirm(`Gửi thông tin phiếu ${x.id} tới ${mail} (người duyệt vòng ${n})?`)) return;
-      b.disabled = true; b.textContent = 'Đang gửi…';
-      try {
-        const link = location.origin + location.pathname + '#/dv/' + encodeURIComponent(x.id || '');
-        const j = await api('dvMail', { row: x.r, round: n, link });
-        toast(`Đã gửi mail tới ${j.sent}`); closeDrawer(); checkChanges(true);
-      } catch (e) { toast('Không gửi được: ' + e.message, 'err'); b.disabled = false; b.textContent = '📧 Gửi'; }
-    });
-    // Bảng so sánh: tích chọn NCC → điền Nhà cung cấp thực hiện + Chi phí dự kiến
+      if (n === 1 && !['Đang báo giá', 'Chờ duyệt'].includes(stage)) { toast(`Phiếu đang ở bước “${stage}” – vòng 1 không cần gửi duyệt`, 'warn'); return; }
+      if (n === 2 && stage !== DV_WAIT2) { toast('Chỉ gửi vòng 2 khi phiếu ở bước “Chờ duyệt vòng 2” (vòng 1 đã duyệt)', 'warn'); return; }
+      const pos = $('#dvPos' + n).value.trim();
+      const subj = `[Duyệt vòng ${n}] ${x.id} – ${x.title}`;
+      const body = `Kính gửi ${pos ? pos + ' ' : ''}${who || 'Anh/Chị'},\n\nEm gửi phiếu ${x.id} “${x.title}”${x.est ? ` (chi phí dự kiến ${money(x.est)})` : ''}. Nhờ ${who ? 'anh/chị' : 'Anh/Chị'} xem thông tin bên dưới và bấm Duyệt hoặc Từ chối ngay trong mail.\n\nTrân trọng,\n${myName() || x.req || ''}`;
+      const m = modal(`<h3>📧 Gửi duyệt vòng ${n}</h3>
+        <div class="field"><label>Đến</label><div class="ro"><b>${esc(who || '')}</b> &lt;${esc(mail)}&gt;${pos ? ' · ' + esc(pos) : ''}</div></div>
+        <div class="field"><label for="mlSubj">Tiêu đề</label><input class="input" id="mlSubj" value="${esc(subj)}"></div>
+        <div class="field"><label for="mlBody">Nội dung</label><textarea class="input" id="mlBody" rows="8">${esc(body)}</textarea></div>
+        <p class="muted" style="font-size:12.5px;margin:0">Mail tự kèm <b>tóm tắt phiếu</b> (nội dung, chi phí, so sánh nhà cung cấp) và 2 nút <b>✓ Duyệt</b> / <b>✕ Từ chối</b>. Người duyệt bấm nút → xác nhận → kết quả tự ghi vào phiếu${$('#dvOwnerMail').value.trim() ? ' và mail báo về <b>' + esc($('#dvOwnerMail').value.trim()) + '</b>' : ' (nhập “Email người tạo phiếu” để nhận mail báo kết quả)'}.${n === 1 && stage === 'Đang báo giá' ? ' Phiếu sẽ chuyển sang <b>Chờ duyệt</b>.' : ''}</p>
+        <div class="row"><button class="btn" id="mlCancel" type="button">Hủy</button><button class="btn primary" id="mlSend" type="button">📧 Gửi mail</button></div>`, 'wide');
+      m.$('#mlCancel').onclick = m.close;
+      m.$('#mlSend').onclick = async () => {
+        const sb = m.$('#mlSend'); sb.disabled = true; sb.textContent = 'Đang gửi…';
+        try {
+          const link = location.origin + location.pathname + '#/dv/' + encodeURIComponent(x.id || '');
+          const j = await api('dvMail', { row: x.r, round: n, link, subject: m.$('#mlSubj').value.trim(), message: m.$('#mlBody').value });
+          toast(`Đã gửi mail tới ${j.sent}`); m.close(); closeDrawer(); checkChanges(true);
+        } catch (e) { toast('Không gửi được: ' + e.message, 'err'); sb.disabled = false; sb.textContent = '📧 Gửi mail'; }
+      };
+    });    // Bảng so sánh: tích chọn NCC → điền Nhà cung cấp thực hiện + Chi phí dự kiến
     $$('#drawerBody input[name=dvPick]').forEach(rb => rb.addEventListener('change', () => {
       const tr = rb.closest('tr'), n = $('.ncc-n', tr).value.trim(), pr = $('.ncc-p', tr).value;
       if (!n) { toast('Nhập tên nhà cung cấp trước', 'warn'); rb.checked = false; return; }
@@ -4954,10 +5008,13 @@
     $('#sideMiniBtn').onclick = () => { const on = !document.documentElement.classList.contains('side-mini'); LS.set('sideMini', on); applyMini(on); };
     $('#scrim').onclick = () => $('#app').classList.remove('nav-open');
     $('#refreshBtn').onclick = () => { if (state.apiUrl) { flush(); fetchAll(); } else toast('Chưa kết nối Google Sheet – vào Cài đặt để kết nối', 'warn'); };
-    $('#drawer').addEventListener('click', e => { if (e.target === $('#drawer') || e.target.closest('[data-close]')) closeDrawer(); });
+    $('#drawer').addEventListener('click', e => {
+      if (e.target.closest('[data-close]')) return askCloseDrawer();
+      if (e.target === $('#drawer')) { if (drawerDirty()) toast('Đang có nội dung chưa lưu – bấm Lưu, hoặc Đóng để thoát', 'warn'); else closeDrawer(); }
+    });
     $('#lightbox').addEventListener('click', () => { $('#lightbox').hidden = true; });
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') { if (!$('#lightbox').hidden) $('#lightbox').hidden = true; else if ($('#drawer').classList.contains('open')) closeDrawer(); }
+      if (e.key === 'Escape') { if (!$('#lightbox').hidden) $('#lightbox').hidden = true; else if ($('#drawer').classList.contains('open') && !document.querySelector('.modal-bg')) { if (drawerDirty()) toast('Đang có nội dung chưa lưu – bấm Lưu, hoặc Đóng để thoát', 'warn'); else closeDrawer(); } }
       if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && $('#q')) { e.preventDefault(); $('#q').focus(); }
     });
     window.addEventListener('hashchange', () => route(false));
